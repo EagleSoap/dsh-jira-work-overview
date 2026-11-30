@@ -99,7 +99,8 @@ Object.defineProperty(globalThis, 'fetch', {
       ]);
     }
     if (target.includes('/rest/api/3/search/jql')) {
-      if (paging.mode === 'natural') return json({ issues: [RECORD], isLast: true });
+      // natural = 一页回完 9 条（翻页到底时 total 由本地 items 统计，不走 count）。
+      if (paging.mode === 'natural') return json({ issues: pageItems(1, 9), isLast: true });
       paging.pages += 1;
       const want = Number(new URL(target).searchParams.get('maxResults')) || 100;
       const batch = pageItems(paging.pages, Math.min(100, Math.max(1, want)));
@@ -240,7 +241,7 @@ check('--lang 不会跑到 JQL 里（输出里没有 lang 字样残留）', !/--
 const zhJson = await runCommand('--json --lang=zh');
 check('--json + --lang 组合可用', zhJson.includes(SUMMARY));
 
-// 面板右侧的「共 N 项」来自 approximate-count（准确总数，不是页内条数）。
+// 面板右侧的「共 N 项」：翻页到底时由本地 items 统计（准确总数，不是 count 端点）。
 check('载荷里有准确总数 total', zhJsonData.total === 9, String(zhJsonData.total));
 check('载荷里有每个项目的准确总数 projectTotals', JSON.stringify(zhJsonData.projectTotals) === '{"APP":9}', JSON.stringify(zhJsonData.projectTotals));
 /* ---- 3b. 状态筛选 --status=：不改 Jira 数据保真，载荷里带 status / statusOptions ---- */

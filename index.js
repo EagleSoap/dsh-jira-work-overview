@@ -949,14 +949,17 @@ async function runQuery(jira, { json, limit, rest, status, jql, scope, search, s
   const filteredJql = applyStatus(jql, status);
   // 面板高亮用的优先级名次跟搜索并行拿；拿不到就是 null，界面退回按名字判断，不拖慢也不影响这次查询。
   const ranksPromise = json ? jira.priorityRanks(signal).catch(() => null) : Promise.resolve(null);
+  // 活跃迭代与 JQL 无关，也提前发出去、跟翻页并行，不占关键路径。
+  const sprintPromise = json ? fetchActiveSprint(jira, signal) : undefined;
   const page = await searchIssues(jira, filteredJql, limit, signal);
   const ranks = await ranksPromise;
-  // 只有面板（--json）才多打这一次 count：命令行文本输出保持一次请求。
-  const totals = json ? await workListCounts(jira, filteredJql, page.issues, signal) : undefined;
+  // 只有面板（--json）才要 count；命令行文本输出保持一次请求。
+  // 翻页已到底时 workListCounts 本地算总数，不再多打两次 count。
+  const totals = json ? await workListCounts(jira, filteredJql, page.issues, signal, !page.hasMore) : undefined;
   // 文本输出刻意不再标注「活跃迭代」（用户 2026-11-18：这个 board 的 sprint 状态跟实际工作安排对不上，
   // 标出来会误导）；结构化输出里仍然保留这个字段，供界面或脚本自行取用。
   return json
-    ? JSON.stringify(buildWorkListJson(page.issues, filteredJql, scope, jira, await fetchActiveSprint(jira, signal), { limit, hasMore: page.hasMore, status, ranks, search }, totals), null, 2)
+    ? JSON.stringify(buildWorkListJson(page.issues, filteredJql, scope, jira, await sprintPromise, { limit, hasMore: page.hasMore, status, ranks, search }, totals), null, 2)
     : renderWorkList(page.issues, filteredJql, scope, jira, page.hasMore ? page.limit : 0);
 }
 
@@ -1361,9 +1364,21 @@ function withProjectClause(jql, name) {
 }
 
 // 面板要的两个数字：当前查询的总数、以及每个项目的总数（项目太多时只给总数）。
-async function workListCounts(jira, jql, issues, signal) {
-  const total = await countIssues(jira, jql, signal);
+// 翻页已经拉到底（complete = !hasMore）时，items 就是全集：两个数字都能本地算出来，
+// 不再打 approximate-count —— 面板每次打开都重拉，两次 count 是白送的 RTT
+// （实测一次 count ~0.8s；面板固定 --limit=0，正常情况下每次都能拉完）。
+async function workListCounts(jira, jql, issues, signal, complete = false) {
   const names = projectNamesOf(issues);
+  if (complete) {
+    const projectTotals = {};
+    for (const issue of issues) {
+      const name = String(issue?.key ?? '').split('-')[0];
+      if (!name) continue;
+      projectTotals[name] = (projectTotals[name] ?? 0) + 1;
+    }
+    return { total: issues.length, projectTotals };
+  }
+  const total = await countIssues(jira, jql, signal);
   if (names.length === 0 || names.length > MAX_COUNT_PROJECTS) return { total };
   const values = await Promise.all(names.map((name) => countIssues(jira, withProjectClause(jql, name), signal)));
   const projectTotals = {};

@@ -60,10 +60,18 @@ const issues = [
     },
   },
 ];
+// 12 条同构数据：只给 --limit=10 的截断用例用（>10 才会走 count 路径）。
+const bigRows = Array.from({ length: 12 }, (_, index) => ({
+  ...issues[0],
+  key: `APP-5${String(index).padStart(3, '0')}`,
+  fields: { ...issues[0].fields },
+}));
 
 // 每个搜索请求的 jql 都记下来：断言「面板/命令发的 JQL」而不是只看返回。
 const searchJqls = [];
 const countJqls = [];
+// 翻页桩开关：默认一页回完；big 时给 12 条（配合 --limit=10 覆盖「截断 → 走 count」的路径）。
+const pagingStub = { big: false };
 const json = (body, status = 200) => ({
   ok: status < 400,
   status,
@@ -82,17 +90,22 @@ Object.defineProperty(globalThis, 'fetch', {
       return json([{ id: '1', name: 'Highest' }, { id: '2', name: 'High' }, { id: '3', name: 'Medium' }]);
     }
     if (target.includes('/rest/api/3/search/jql')) {
-      const jql = new URL(target).searchParams.get('jql') ?? '';
+      const url = new URL(target);
+      const jql = url.searchParams.get('jql') ?? '';
       searchJqls.push(jql);
-      // issue key 直达只回那一条；全文搜索回两条（两个 sprint）。
+      // issue key 直达只回那一条；全文搜索回两条（两个 sprint）；big 模式给 12 条。
       const key = /^key\s*=\s*"([^"]+)"$/.exec(jql.trim())?.[1];
-      const rows = key ? issues.filter((issue) => issue.key === key) : issues;
+      const rows = key ? issues.filter((issue) => issue.key === key) : (pagingStub.big ? bigRows : issues);
+      // 真实站点一页最多回 maxResults 条，剩下的给 nextPageToken；
+      // 一页回完（isLast）时 total/projectTotals 由本地 items 统计，不打 count。
+      const want = Number(url.searchParams.get('maxResults')) || 100;
+      if (rows.length > want) return json({ issues: rows.slice(0, want), nextPageToken: 'tok-next' });
       return json({ issues: rows, isLast: true });
     }
     if (target.includes('/rest/api/3/search/approximate-count')) {
       const body = JSON.parse(String(init?.body ?? '{}'));
       countJqls.push(String(body.jql ?? ''));
-      return json({ count: 2 });
+      return json({ count: pagingStub.big ? bigRows.length : 2 });
     }
     if (target.includes('/rest/agile/1.0/board/')) {
       return json({ values: [SPRINT_26] });
@@ -193,7 +206,9 @@ check('引号与反斜杠被转义',
   `jql=${JSON.stringify(payload.query?.jql)}`);
 
 // 5. 多词搜索词：`--search=` 一路吃到下一个开关为止，一个词都不丢。
-payload = await runJson('--search=網上 APP --status=In Review');
+//    用 12 条 + --limit=10 把翻页截断，count 请求才会真的发生（翻到底时总数改为本地统计，见 case 5b）。
+pagingStub.big = true;
+payload = await runJson('--search=網上 APP --status=In Review --limit=10');
 check('多词搜索词完整保留', payload.query?.search === '網上 APP', `search=${payload.query?.search}`);
 check('状态筛选拼在 ORDER BY 之前',
   payload.query?.jql === 'text ~ "網上 APP" AND status = "In Review" ORDER BY updated DESC',
@@ -202,6 +217,17 @@ check('状态筛选拼在 ORDER BY 之前',
 check('approximate-count 的 JQL 也没有把 ORDER BY 弄乱',
   countJqls.at(-1) === 'text ~ "網上 APP" AND status = "In Review" AND project = "APP" ORDER BY updated DESC',
   `count=${countJqls.at(-1)}`);
+check('翻页被 limit 截断时仍用 count 拿准确总数（不是页内条数）',
+  payload.total === 12 && payload.hasMore === true && payload.items?.length === 10,
+  `total=${payload.total} hasMore=${payload.hasMore} items=${payload.items?.length}`);
+pagingStub.big = false;
+
+// 5b. 翻到底（!hasMore）时不再打 approximate-count：总数与每项目数由 items 本地统计。
+const countsBefore = countJqls.length;
+payload = await runJson('--search=網上 APP --limit=0');
+check('翻到底时 total 来自本地统计（= items 条数）', payload.total === payload.items?.length && payload.total === 2,
+  `total=${payload.total} items=${payload.items?.length}`);
+check('翻到底时不发 approximate-count', countJqls.length === countsBefore, `counts=${countJqls.length - countsBefore}`);
 
 // 6. 空搜索回退到原来的范围（不会发 text ~ ""）；面板发的就是 `all … --search=`。
 payload = await runJson('all --limit=0 --search=');
