@@ -94,7 +94,7 @@ Prefer files? Add an override row to your profile's `cordis.patch.yml` (this is 
 - **Search**: the header magnifier expands in place into a field that slides out to the left; type a keyword or an issue key and press **Enter**. The query runs against all of Jira (not only your issues); matches are grouped by sprint like your own list, with the same project tabs / status filter / total. Losing focus (or **Esc**) collapses the field back to the button and keeps an unsubmitted draft; a submitted query clears the field and keeps the results, and `×` clears the search to return to your work.
 
   <img src="docs/images/panel-search.png" width="1040" alt="A search for 'checkout' inside the panel: the header field is open, the subtitle reads 'Search: checkout 4 items', and the hits are grouped by sprint with their epic line and the same filters as the work list">
-- The header shows the **accurate total** for the current project + status, straight from Jira's `approximate-count`.
+- The header shows the **accurate total** for the current project + status: when pagination runs to the end it is the fetched row count (no extra request); only a truncated fetch (`--limit=`, the 5000-item safety net or `timeoutMs`) asks Jira's `approximate-count`.
 - Click a **status chip** on any row to move the issue; the list reloads. **Esc** closes the top-most layer (status menu → configure dialog → panel).
 - The list is **virtualized**: thousands of rows scroll smoothly because only the visible ones are in the DOM.
 - **Plan at the end of a row** (the `☰ 计划` chip) opens a *planning* conversation for that issue in the

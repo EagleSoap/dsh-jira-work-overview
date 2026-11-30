@@ -17,6 +17,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
   ③ watch 长轮询加了客户端超时（40 秒），睡眠里断掉的请求会被主动 abort 并重连，醒来后角标不会卡死。
   新增离线套件 `test/dsh-jira-resume.mjs` 覆盖这几条（含「关闭 2 分钟后重开能看到新任务」）。
 
+### Changed
+
+- **面板每次加载少打 3 个 Jira 请求。** 面板固定 `--limit=0` 把结果翻到底，原来还要再打两次
+  `approximate-count`（总数 + 每个项目的总数）和一次 `GET /rest/agile/1.0/board/{id}/sprint`——串行排在
+  翻页后面。现在翻页到底时总数与项目数直接用已取回的条目本地统计，count 只在被 `--limit=` /
+  5000 条安全上限 / `timeoutMs` 截断时才打；活跃迭代的请求提前到与翻页并行。实测（本机到站点，
+  350 条 4 页）请求数 7 → 4，面板整条路径耗时约 -35%（桩基准 819ms → 516ms @100ms/请求）。
+
 ## [0.16.6] - 2026-11-26
 
 ### Changed
