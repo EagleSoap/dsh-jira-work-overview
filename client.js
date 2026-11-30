@@ -753,6 +753,9 @@ window.__ModuleLoader__.load({
     // 长轮询的客户端兜底：Host 侧最长等 25s，网络在睡眠里断掉时 fetch 可能一直挂着，
     // 超时就主动 abort 让循环重连（否则醒来后角标再也不动）。
     const WATCH_CLIENT_TIMEOUT_MS = WATCH_WAIT_MS + 15000;
+    // 首屏那一页的条数：与 host 的 PAGE_SIZE 一致（Jira 带 fields 时一页最多 100 条）。
+    // 首屏只画这一页，剩下的翻页在后台补（见 load 的两阶段）。
+    const PAGE_LIMIT = 100;
     // 面板里改状态走 Host 的写通道（GET 列可用流转 / POST 执行流转）。
     const TRANSITION_PATH = '/api/jira-work-overview/transition';
     // 配置页里换令牌走的通道：GET 打码状态、POST 保存/清除（Host 侧仍写同一个凭据库键）。
@@ -1091,6 +1094,29 @@ window.__ModuleLoader__.load({
      * ——host 会一直翻页到没有下一页，只受它自己的安全上限（5000 条 / 50 页 / 30s）约束。
      * 条数不再是面板的功能开关，所以这里不吃 limit 参数（「加载更多」只在 host 真截断时出现）。
      */
+    // 面板固定发 scope（all，含已完成/已关闭）；`--status=` 是单选状态筛选，空串表示不筛。
+    // `--search=` 放在行尾：搜索词可能带空格，host 会一路吃到下一个 `--` 开关为止。
+    function buildLine(scope, limit, preview) {
+      const status = typeof snapshot.status === 'string' ? snapshot.status : '';
+      const search = typeof snapshot.searchText === 'string' ? snapshot.searchText.trim() : '';
+      return `/jira --json ${scope} --limit=${limit}${preview ? ' --preview' : ''}${status ? ` --status=${status}` : ''} --lang=${currentLanguage()}${search ? ` --search=${search}` : ''}`;
+    }
+
+    /** 发一行命令并把结构化载荷解析出来；通道失败 / 命令失败按面板口径抛错。 */
+    async function executeLine(sessionId, line, signal) {
+      const commands = resolveCommands();
+      const result = await commands.execute(sessionId, line, [], signal);
+      if (!result || result.ok !== true) {
+        const code = result?.error?.code ?? '-';
+        const message = result?.error?.message ?? '-';
+        throw new Error(`${t('commandFailed')}: ${code}: ${message}`);
+      }
+      if (result.value === undefined) throw new Error(t('unknownCommand'));
+      const outcome = result.value.result;
+      if (!outcome || outcome.kind !== 'success') throw new Error(outcome?.text || t('commandFailed'));
+      return JSON.parse(outcome.text);
+    }
+
     async function load(scope) {
       const next = scope || snapshot.scope;
       const commands = resolveCommands();
@@ -1108,25 +1134,25 @@ window.__ModuleLoader__.load({
       const seq = cancelLoad();
       const controller = typeof AbortController === 'function' ? new AbortController() : undefined;
       loadController = controller;
+      const firstPaint = !snapshot.data && !snapshot.error && !snapshot.failure;
       patch({ loading: true, error: '', failure: null, scope: next });
       try {
-        // host 的 i18n 已落地：命令面也把界面语言捎过去，否则 host 渲染的文案会跟面板不一致。
-        // 面板固定发 scope（all，含已完成/已关闭）；`--status=` 是单选状态筛选，空串表示不筛。
-        // `--search=` 放在行尾：搜索词可能带空格，host 会一路吃到下一个 `--` 开关为止。
-        const status = typeof snapshot.status === 'string' ? snapshot.status : '';
-        const search = typeof snapshot.searchText === 'string' ? snapshot.searchText.trim() : '';
-        const line = `/jira --json ${next} --limit=0${status ? ` --status=${status}` : ''} --lang=${currentLanguage()}${search ? ` --search=${search}` : ''}`;
-        const result = await commands.execute(sessionId, line, [], controller?.signal);
-        if (seq !== loadSeq) return;
-        if (!result || result.ok !== true) {
-          const code = result?.error?.code ?? '-';
-          const message = result?.error?.message ?? '-';
-          throw new Error(`${t('commandFailed')}: ${code}: ${message}`);
+        // 两阶段：首屏先要第一页（`--preview` 让 host 跳过 count 与迭代查询，只 ~1 个往返），
+        // 先把 100 行画出来；随后再拉全量替换。首屏只是加速，失败就静静等全量那份。
+        if (firstPaint) {
+          try {
+            const preview = await executeLine(sessionId, buildLine(next, PAGE_LIMIT, true), controller?.signal);
+            if (seq !== loadSeq) return;
+            if (preview && preview.ok !== false && Array.isArray(preview.items) && preview.items.length > 0) {
+              patch({ data: preview, dataAt: Date.now(), loading: true, error: '', failure: null });
+            }
+          } catch {
+            /* 首屏失败不改变最终结果：全量那份会给出真正的错误 */
+          }
+          if (seq !== loadSeq) return;
         }
-        if (result.value === undefined) throw new Error(t('unknownCommand'));
-        const outcome = result.value.result;
-        if (!outcome || outcome.kind !== 'success') throw new Error(outcome?.text || t('commandFailed'));
-        const data = JSON.parse(outcome.text);
+        const data = await executeLine(sessionId, buildLine(next, 0, false), controller?.signal);
+        if (seq !== loadSeq) return;
         // host 在 --json 失败时不再 throw，而是回一份形状正常的 ok:false 载荷：这里只留
         // error.code / message，界面按 code 给提示，不把整句报错糊在列表位置。
         if (data && data.ok === false) {

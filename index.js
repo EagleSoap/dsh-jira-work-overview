@@ -878,6 +878,8 @@ async function runCommand(jira, raw, signal) {
   const tokens = typeof raw === 'string' && raw.trim() ? raw.trim().split(/\s+/) : [];
   // `--json` 是给 client 面板用的：同一次查询，换成结构化输出让界面自己排版。
   const json = tokens.includes('--json');
+  // `--preview` 是面板首屏用的：只取第一页、不查总数/迭代，先把 100 行画出来（全量那份随后替换）。
+  const preview = tokens.includes('--preview');
   const limitToken = tokens.find((token) => token.startsWith('--limit='));
   const limit = limitToken ? normalizeLimit(limitToken.slice('--limit='.length), limitOf(jira.settings)) : limitOf(jira.settings);
   // 逐 token 收集剩余参数（= scope 词或自定义 JQL），同时摘掉三个开关：
@@ -890,7 +892,7 @@ async function runCommand(jira, raw, signal) {
   let search = '';
   for (let i = 0; i < tokens.length; i += 1) {
     const token = tokens[i];
-    if (token === '--json' || token.startsWith('--limit=') || token.startsWith('--lang=')) continue;
+    if (token === '--json' || token === '--preview' || token.startsWith('--limit=') || token.startsWith('--lang=')) continue;
     if (token.startsWith('--status=')) {
       const parts = [token.slice('--status='.length)];
       while (i + 1 < tokens.length && !tokens[i + 1].startsWith('--')) {
@@ -922,7 +924,7 @@ async function runCommand(jira, raw, signal) {
     );
 
   try {
-    return await runQuery(jira, { json, limit, rest, status, jql, scope, search, signal });
+    return await runQuery(jira, { json, limit, rest, status, jql, scope, search, preview, signal });
   } catch (error) {
     // 面板走 --json：失败也做成结构化载荷（ok:false + error.code），界面才能按类型给提示，
     // 而不是把一整句报错糊在列表位置。命令行文本输出保持原样抛出（那条命令面本来就该看到错误）。
@@ -932,7 +934,7 @@ async function runCommand(jira, raw, signal) {
 }
 
 /** 查询主体：单条 issue 或工作列表；文本 / JSON 两种输出只在这里分叉。 */
-async function runQuery(jira, { json, limit, rest, status, jql, scope, search, signal }) {
+async function runQuery(jira, { json, limit, rest, status, jql, scope, search, preview = false, signal }) {
   if (rest && ISSUE_KEY.test(rest.toUpperCase())) {
     const key = rest.toUpperCase();
     // 单条 issue 也要带 epic 字段：详情里的关联行与列表走同一套 buildItemJson。
@@ -950,16 +952,17 @@ async function runQuery(jira, { json, limit, rest, status, jql, scope, search, s
   // 面板高亮用的优先级名次跟搜索并行拿；拿不到就是 null，界面退回按名字判断，不拖慢也不影响这次查询。
   const ranksPromise = json ? jira.priorityRanks(signal).catch(() => null) : Promise.resolve(null);
   // 活跃迭代与 JQL 无关，也提前发出去、跟翻页并行，不占关键路径。
-  const sprintPromise = json ? fetchActiveSprint(jira, signal) : undefined;
+  // preview（首屏）刻意不查它：首屏只需要能先画出第一页的行，迭代分组等全量那份补。
+  const sprintPromise = json && !preview ? fetchActiveSprint(jira, signal) : undefined;
   const page = await searchIssues(jira, filteredJql, limit, signal);
   const ranks = await ranksPromise;
   // 只有面板（--json）才要 count；命令行文本输出保持一次请求。
   // 翻页已到底时 workListCounts 本地算总数，不再多打两次 count。
-  const totals = json ? await workListCounts(jira, filteredJql, page.issues, signal, !page.hasMore) : undefined;
+  const totals = json && !preview ? await workListCounts(jira, filteredJql, page.issues, signal, !page.hasMore) : undefined;
   // 文本输出刻意不再标注「活跃迭代」（用户 2026-11-18：这个 board 的 sprint 状态跟实际工作安排对不上，
   // 标出来会误导）；结构化输出里仍然保留这个字段，供界面或脚本自行取用。
   return json
-    ? JSON.stringify(buildWorkListJson(page.issues, filteredJql, scope, jira, await sprintPromise, { limit, hasMore: page.hasMore, status, ranks, search }, totals), null, 2)
+    ? JSON.stringify(buildWorkListJson(page.issues, filteredJql, scope, jira, await sprintPromise, { limit, hasMore: page.hasMore, status, ranks, search }, totals, preview), null, 2)
     : renderWorkList(page.issues, filteredJql, scope, jira, page.hasMore ? page.limit : 0);
 }
 
@@ -3886,7 +3889,7 @@ function countByStatus(issues) {
  * client 面板的载荷：同一次查询换成界面能直接排版的字段，避免在浏览器里解 Markdown。
  * `ok: false` 只在查询本身失败时出现（命令面的 handler 失败会走 kind:'error'）。
  */
-function buildWorkListJson(issues, jql, scope, jira, sprint, page, totals) {
+function buildWorkListJson(issues, jql, scope, jira, sprint, page, totals, preview = false) {
   const counts = { new: 0, indeterminate: 0, done: 0 };
   const ranks = page?.ranks ?? null;
   const items = issues.map((issue) => {
@@ -3909,7 +3912,10 @@ function buildWorkListJson(issues, jql, scope, jira, sprint, page, totals) {
     }, new Map())].map(([name, count]) => ({ name, count })).sort((a, b) => (b.count - a.count) || a.name.localeCompare(b.name)),
     // 界面据此显示「加载更多」：limit 是这次生效的条数上限，hasMore 说明后面还有。
     limit: page?.limit ?? limitOf(jira.settings),
-    hasMore: page?.hasMore === true,
+    // 首屏（preview）这一份只是第一页：后面一定还有，界面据此继续显示「加载更多」。
+    hasMore: preview ? true : page?.hasMore === true,
+    // 首屏不查总数：total/projectTotals 留 null，界面等全量那份再显示数字。
+    preview,
     // 准确总数（approximate-count，实测与翻页拉全集一致）；拿不到就是 null，面板不显示数字。
     total: Number.isFinite(totals?.total) ? totals.total : null,
     // 每个项目的准确总数；null 表示这次没算（项目太多或查询失败）。

@@ -257,11 +257,15 @@ const clientCtx = {
         async execute(sessionId, line) {
           calls.push({ sessionId, line });
           completed.push(line);
+          // 首屏（--preview）只回第一页：hasMore=true、total=null，跟 host 的口径一致。
+          const payload = line.includes('--preview')
+            ? { ...listPayload(fixtureItems), items: listPayload(fixtureItems).items.slice(0, 1), hasMore: true, total: null, preview: true }
+            : listPayload(fixtureItems);
           return {
             ok: true,
             value: {
               commandId: 'jira',
-              result: { kind: 'success', text: JSON.stringify(listPayload(fixtureItems)) },
+              result: { kind: 'success', text: JSON.stringify(payload) },
             },
           };
         },
@@ -320,13 +324,22 @@ const toggle = async () => {
 };
 
 const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
+// 两阶段加载：首屏（--preview）之后还有一次全量，所以要等到「没有新命令、且都已返回」才算 settle。
 async function settle() {
-  for (let i = 0; i < 200 && completed.length < calls.length; i += 1) {
+  let quiet = 0;
+  for (let i = 0; i < 400; i += 1) {
     await new Promise((resolve) => setTimeout(resolve, 20));
+    if (calls.length > 0 && completed.length === calls.length) {
+      quiet += 1;
+      if (quiet >= 2) return;
+    } else {
+      quiet = 0;
+    }
   }
-  await tick();
-  await tick();
 }
+
+// 只数「全量」那一次：首屏是同一份数据的加速版，不算一次独立拉取。
+const loadCalls = () => calls.filter((row) => !row.line.includes('--preview'));
 
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -342,23 +355,25 @@ await wait(60); // watch 循环首轮建基线
 
 // A. 首次打开（没有数据）→ 拉一次。
 await toggle();
-check(calls.length === 1, 'A 首次打开、没有数据 → 拉取列表', `calls=${calls.length}`);
+check(loadCalls().length === 1, 'A 首次打开、没有数据 → 拉取列表', `calls=${loadCalls().length}`);
+check(String(calls[0]?.line ?? '').includes('--preview') && String(calls[0]?.line ?? '').includes('--limit=100'),
+  'A 首屏先发 --preview --limit=100（1 页先画）', calls[0]?.line);
 check(panelRows().length === 1, 'A 列表渲染出 1 行', `rows=${panelRows().length}`);
 
 // B. 关闭 2 分钟、期间多了一条任务 → 重新打开必须重拉，并看到新任务。
 await toggle(); // 关闭
-check(calls.length === 1, 'B 关闭面板本身不查询', `calls=${calls.length}`);
+check(loadCalls().length === 1, 'B 关闭面板本身不查询', `calls=${loadCalls().length}`);
 fixtureItems = [...fixtureItems, item('APP-2')];
 clockOffset += 2 * 60 * 1000;
 await toggle(); // 打开
-check(calls.length === 2, 'B 关闭 2 分钟后再打开 → 重拉列表', `calls=${calls.length}`);
+check(loadCalls().length === 2, 'B 关闭 2 分钟后再打开 → 重拉列表', `calls=${loadCalls().length}`);
 check(panelRows().length === 2, 'B 重开后新任务出现在列表里', `rows=${panelRows().length}`);
 
 // C. 关掉几秒再打开（载荷还新）→ 不重复查询。
 await toggle(); // 关闭
 clockOffset += 5 * 1000;
 await toggle(); // 打开
-check(calls.length === 2, 'C 载荷还新时重开不重复查询', `calls=${calls.length}`);
+check(loadCalls().length === 2, 'C 载荷还新时重开不重复查询', `calls=${loadCalls().length}`);
 
 // D. 窗口恢复可见：载荷旧了 → 重拉；还新 → 不重拉。
 const fireVisibility = async () => {
@@ -368,16 +383,16 @@ const fireVisibility = async () => {
   await settle();
 };
 await fireVisibility();
-check(calls.length === 2, 'D 载荷还新时恢复可见不重拉', `calls=${calls.length}`);
+check(loadCalls().length === 2, 'D 载荷还新时恢复可见不重拉', `calls=${loadCalls().length}`);
 clockOffset += 2 * 60 * 1000;
 await fireVisibility();
-check(calls.length === 3, 'D 载荷旧了、恢复可见 → 重拉', `calls=${calls.length}`);
+check(loadCalls().length === 3, 'D 载荷旧了、恢复可见 → 重拉', `calls=${loadCalls().length}`);
 
 // E. 面板开着、watch 从 0 条未读变成 1 条 → 重拉（旧实现要求 before > 0，这里不会刷新）。
 watchState.total = 1;
 await wait(120);
 await settle();
-check(calls.length === 4, 'E 清过角标后的第一条变化也刷新列表', `calls=${calls.length}`);
+check(loadCalls().length === 4, 'E 清过角标后的第一条变化也刷新列表', `calls=${loadCalls().length}`);
 
 for (const off of effects) { try { off?.(); } catch { /* ignore */ } }
 console.log(failed === 0

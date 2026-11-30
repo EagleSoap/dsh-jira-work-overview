@@ -70,6 +70,8 @@ const bigRows = Array.from({ length: 12 }, (_, index) => ({
 // 每个搜索请求的 jql 都记下来：断言「面板/命令发的 JQL」而不是只看返回。
 const searchJqls = [];
 const countJqls = [];
+// 活跃迭代（agile API）的请求次数：首屏（--preview）不该查它。
+let agileCalls = 0;
 // 翻页桩开关：默认一页回完；big 时给 12 条（配合 --limit=10 覆盖「截断 → 走 count」的路径）。
 const pagingStub = { big: false };
 const json = (body, status = 200) => ({
@@ -108,6 +110,7 @@ Object.defineProperty(globalThis, 'fetch', {
       return json({ count: pagingStub.big ? bigRows.length : 2 });
     }
     if (target.includes('/rest/agile/1.0/board/')) {
+      agileCalls += 1;
       return json({ values: [SPRINT_26] });
     }
     return json({});
@@ -228,6 +231,21 @@ payload = await runJson('--search=網上 APP --limit=0');
 check('翻到底时 total 来自本地统计（= items 条数）', payload.total === payload.items?.length && payload.total === 2,
   `total=${payload.total} items=${payload.items?.length}`);
 check('翻到底时不发 approximate-count', countJqls.length === countsBefore, `counts=${countJqls.length - countsBefore}`);
+
+// 5c. `--preview`（面板首屏）：只取第一页、不算总数、不查迭代——先把 100 行画出来。
+pagingStub.big = true;
+const previewCounts = countJqls.length;
+const previewAgile = agileCalls;
+payload = await runJson('all --preview --limit=100');
+check('preview 只回第一页并标 hasMore / preview',
+  payload.items?.length === 12 && payload.hasMore === true && payload.preview === true,
+  `items=${payload.items?.length} hasMore=${payload.hasMore} preview=${payload.preview}`);
+check('preview 不显示总数（total / projectTotals 为 null）',
+  payload.total === null && payload.projectTotals === null,
+  `total=${payload.total} projectTotals=${JSON.stringify(payload.projectTotals)}`);
+check('preview 不发 approximate-count', countJqls.length === previewCounts, `counts=${countJqls.length - previewCounts}`);
+check('preview 不查活跃迭代', agileCalls === previewAgile, `agile=${agileCalls - previewAgile}`);
+pagingStub.big = false;
 
 // 6. 空搜索回退到原来的范围（不会发 text ~ ""）；面板发的就是 `all … --search=`。
 payload = await runJson('all --limit=0 --search=');
