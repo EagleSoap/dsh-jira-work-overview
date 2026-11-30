@@ -200,6 +200,8 @@ The host polls `assignee = currentUser() AND statusCategory != Done` every `watc
 
 A status **you** changed — from the panel dropdown or `jira_transition` — is not news: the write records the expected `from → to` and the next poll silently advances its baseline instead of raising a notification, an unread badge or a banner entry. The match is on that exact pair, so a colleague changing the same issue to something else still notifies. Notifications use `osascript` on macOS, a PowerShell Toast on Windows, and `notify-send` elsewhere — silently degrading if the platform refuses.
 
+The list also re-fetches when it may be stale: opening the panel after it has been closed for more than a minute (or while an unread change is pending), and returning to a visible window after sleep / hiding (`visibilitychange` / `focus` / `pageshow`). The badge moving no longer leaves the list behind, and the long poll has a client-side timeout so a request killed by sleep reconnects instead of freezing the badge.
+
 ## Configuration reference
 
 | Key | Default | Meaning |

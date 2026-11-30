@@ -4,6 +4,19 @@ All notable changes to **dsh-jira-work-overview** are documented here.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html). The first 25 releases were built in a single day, so the dates are real but the cadence was not: each entry lists what changed, not how long it took.
 
+## [Unreleased]
+
+### Fixed
+
+- **长时间挂起 / Mac 合盖后再打开，面板列表停在旧数据上（角标却在动）。** 列表只在「首次打开 /
+  显式操作 / watch 发现变化」时重拉，而 watch 的自动刷新还要求「之前已经有未读」（`before > 0`），
+  清过角标后的第一条变化不会刷新列表；入口按钮打开时看到已有数据也直接显示，不做任何重拉。于是
+  新任务能进未读角标、能弹系统通知，列表却只能手动点「刷新」。
+  现在：① 打开面板 / 窗口从隐藏或睡眠恢复（`visibilitychange` / `focus` / `pageshow`）时，载荷超过
+  60 秒或还有未读变化就重拉；② 面板开着时 watch 一出现新变化就重拉（不再要求之前已有未读）；
+  ③ watch 长轮询加了客户端超时（40 秒），睡眠里断掉的请求会被主动 abort 并重连，醒来后角标不会卡死。
+  新增离线套件 `test/dsh-jira-resume.mjs` 覆盖这几条（含「关闭 2 分钟后重开能看到新任务」）。
+
 ## [0.16.6] - 2026-11-26
 
 ### Changed

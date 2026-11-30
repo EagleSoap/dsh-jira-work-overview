@@ -283,6 +283,10 @@ Jira Cloud **没有**给第三方 issue 事件的 websocket / SSE 长连接（�
   同事把同一个 issue 改成别的状态照样通知；写失败会立刻撤掉这份期望，不会吞掉之后别人的真变化。
 - **面板角标**：入口按钮右上角显示未读条数；面板顶部出现「N 项新变化」横幅（列出最近几条，
   如 `APP-4018 In Review → IN QA`）和「标记已读」按钮；面板开着时又来新变化会自动刷新列表。
+- **重新打开 / 从挂起恢复也会重拉**：Mac 合盖、把窗口藏起来很久再打开时，载荷超过 60 秒（或还有
+  未读变化）就先重拉一次；窗口重新可见（`visibilitychange` / `focus` / `pageshow`）同样按这个
+  新鲜度判断。不会再出现「角标在动、列表还是旧的、只能手动刷新」——长轮询只负责通知，列表自己
+  也要跟上。
 - **通道**：Host 在 `ctx.get('connection').fetch` 上注册四条精确路由——`/api/jira-work-overview/state`
   （GET = 状态，支持 `?wait=25000` 长轮询；POST = 标记已读）、`/api/jira-work-overview/transition`
   （GET `?key=…` = 可用流转；POST `{key, transitionId}` = 改状态）、`/api/jira-work-overview/credential`

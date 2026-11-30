@@ -636,6 +636,8 @@ window.__ModuleLoader__.load({
       failure: null,
       scope: DEFAULT_SCOPE,
       data: null,
+      // 上一次成功拉回列表的时刻（毫秒）。打开面板 / 窗口恢复可见时靠它判断载荷是不是旧了。
+      dataAt: 0,
       collapsed: {},
       watch: null,
       // 条数不再进 snapshot：面板固定按「不限制」拉取，host 自己以 5000 条 / 50 页 / 30s 兜底。
@@ -744,6 +746,13 @@ window.__ModuleLoader__.load({
 
     const WATCH_PATH = '/api/jira-work-overview/state';
     const WATCH_WAIT_MS = 25000;
+    // 列表载荷的「新鲜度」：打开面板 / 窗口从挂起恢复时，超过这个年龄就先重拉一次。
+    // 后台 watch 长轮询只说明「有新变化」，自己不替列表重拉；Mac 合盖 / 窗口藏起来时
+    // 定时器还会被冻结，回来时列表可能停在睡前那一份。
+    const DATA_STALE_MS = 60 * 1000;
+    // 长轮询的客户端兜底：Host 侧最长等 25s，网络在睡眠里断掉时 fetch 可能一直挂着，
+    // 超时就主动 abort 让循环重连（否则醒来后角标再也不动）。
+    const WATCH_CLIENT_TIMEOUT_MS = WATCH_WAIT_MS + 15000;
     // 面板里改状态走 Host 的写通道（GET 列可用流转 / POST 执行流转）。
     const TRANSITION_PATH = '/api/jira-work-overview/transition';
     // 配置页里换令牌走的通道：GET 打码状态、POST 保存/清除（Host 侧仍写同一个凭据库键）。
@@ -807,6 +816,13 @@ window.__ModuleLoader__.load({
       while (!watch.stopped) {
         const controller = typeof AbortController === 'function' ? new AbortController() : undefined;
         watch.controller = controller;
+        let timeout = null;
+        if (controller) {
+          timeout = setTimeout(() => {
+            try { controller.abort(); } catch { /* ignore */ }
+          }, WATCH_CLIENT_TIMEOUT_MS);
+          if (typeof timeout?.unref === 'function') timeout.unref();
+        }
         try {
           const response = await watchFetch(`${WATCH_PATH}?wait=${WATCH_WAIT_MS}`, {
             method: 'GET',
@@ -825,13 +841,17 @@ window.__ModuleLoader__.load({
           failures = 0;
           patchWatch({ supported: true, reason: '', error: '', failures: 0, ...(incoming ?? {}) });
           const total = incoming?.counts?.total ?? 0;
-          // 面板开着、且这次真的多了未读变化，就顺手把列表刷成新的。
-          if (snapshot.open && before > 0 && total > before && !snapshot.loading) load(snapshot.scope);
+          // 面板开着、且这次真的多了变化，就顺手把列表刷成新的。**不要求之前已经有未读**：
+          // 清过角标之后的第一条（before = 0）同样得刷新，否则列表会一直停在旧数据上，
+          // 只有角标在动——Mac 合盖醒来 / 窗口藏一晚上再打开时最明显。
+          if (snapshot.open && total > before && !snapshot.loading) load(snapshot.scope);
         } catch (error) {
           if (watch.stopped || watch.controller !== controller) break;
           failures += 1;
           patchWatch({ supported: true, error: String(error?.message ?? error), failures });
           await sleep(Math.min(30000, 4000 * failures));
+        } finally {
+          if (timeout) clearTimeout(timeout);
         }
       }
     }
@@ -1113,13 +1133,72 @@ window.__ModuleLoader__.load({
           patch({ data: null, failure: data.error ?? { code: 'unknown', message: '' }, error: '', loading: false });
           return;
         }
-        patch({ data, failure: null, error: '', loading: false });
+        patch({ data, failure: null, error: '', loading: false, dataAt: Date.now() });
       } catch (error) {
         if (seq !== loadSeq) return; // 被新请求取代 / 主动取消：不当成错误显示
         patch({ error: String(error?.message ?? error), failure: null, loading: false });
       } finally {
         if (loadController === controller) loadController = null;
       }
+    }
+
+    /* ---------------------------------------------- 重新打开 / 从挂起恢复 */
+    //
+    // 列表只在「首次打开 / 显式操作 / 后台 watch 发现变化」时重拉。Mac 合盖一晚上再打开、
+    // 或把窗口藏起来很久再回来时，watch 长轮询同样可能被冻结，回来只剩一份旧载荷；而入口
+    // 按钮原来看到「已有数据」就直接显示，不做任何重拉——于是新任务能进角标、能弹通知，
+    // 列表却一直停在睡前那一份，只能手动点「刷新」。
+    //
+    // 兜底两条：① 打开面板 / 窗口重新可见时，载荷超过 DATA_STALE_MS、或还有未读变化，就重拉；
+    // ② 面板开着时 watch 一出现新变化就重拉（见 watchLoop）。两条都不改变「关着面板不查 Jira」。
+
+    function dataAge() {
+      return Date.now() - Number(snapshot.dataAt ?? 0);
+    }
+
+    /** 面板打开 / 窗口恢复可见时调用：旧了、或者有未读变化，就重拉一次。 */
+    function refreshListIfStale() {
+      if (!snapshot.open || snapshot.loading) return false;
+      const unread = snapshot.watch?.counts?.total ?? 0;
+      if (snapshot.data && !snapshot.error && unread === 0 && dataAge() < DATA_STALE_MS) return false;
+      void load(snapshot.scope);
+      return true;
+    }
+
+    function startResumeRefresh(ctx) {
+      const doc = typeof document !== 'undefined' ? document : undefined;
+      const win = typeof window !== 'undefined' ? window : undefined;
+      if (typeof doc?.addEventListener !== 'function' && typeof win?.addEventListener !== 'function') return;
+      let timer = null;
+      const schedule = () => {
+        // 变成 hidden 的那一下不刷新；focus / pageshow / visibilitychange 可能连着来，合并成一次。
+        if (doc && doc.visibilityState === 'hidden') return;
+        if (timer) clearTimeout(timer);
+        timer = setTimeout(() => {
+          timer = null;
+          refreshListIfStale();
+        }, 120);
+      };
+      const attach = () => {
+        doc?.addEventListener?.('visibilitychange', schedule);
+        win?.addEventListener?.('focus', schedule);
+        win?.addEventListener?.('pageshow', schedule);
+        return () => {
+          if (timer) clearTimeout(timer);
+          doc?.removeEventListener?.('visibilitychange', schedule);
+          win?.removeEventListener?.('focus', schedule);
+          win?.removeEventListener?.('pageshow', schedule);
+        };
+      };
+      if (typeof ctx?.effect === 'function') {
+        try {
+          ctx.effect(attach, 'jira-work-overview: resume refresh');
+          return;
+        } catch {
+          /* 落到下面的直接挂 */
+        }
+      }
+      attach();
     }
 
     /* ------------------------------------------------ 项目 ↔ 工作区 */
@@ -2178,8 +2257,9 @@ window.__ModuleLoader__.load({
           const open = !snapshot.open;
           // 计划失败提示是上一次点击的产物：收起 / 重开面板时一并清掉。
           patch({ open, credOpen: false, menuKey: '', filterOpen: false, autoPickedOnce: false, planError: '' });
-          // 打开时若还没有数据、或上次是错误（例如当时没有会话），就顺手重试一次。
-          if (open && (snapshot.error || !snapshot.data) && !snapshot.loading) load(snapshot.scope);
+          // 打开时按「新鲜度」决定要不要重拉：没有数据 / 上次是错误 / 载荷旧了 / 还有未读变化
+          // 都重拉一次（长时间挂起后重开面板，列表不能停在旧数据上）。
+          if (open) refreshListIfStale();
           // 工作区 ↔ 项目：打开面板时按当前会话的工作区把 tab 落到关联项目上（只做这一次，之后以用户选择为准）。
           if (open) {
             const p = fetchWorkspaceLinks().then(() => adoptWorkspaceProject());
@@ -2207,7 +2287,7 @@ window.__ModuleLoader__.load({
         run: () => {
           // 打开面板，并在项目 tab 条上把候选项目标成「待关联」：点哪个项目就挂到哪个工作区。
           patch({ open: true, credOpen: false, menuKey: '', filterOpen: false, autoPickedOnce: false, linkTarget: workspaceId });
-          if (!snapshot.data && !snapshot.loading) load(snapshot.scope);
+          refreshListIfStale();
           void fetchWorkspaceLinks(true);
         },
       };
@@ -4149,6 +4229,8 @@ window.__ModuleLoader__.load({
         void fetchPlanSessions();
 
         startWatchLoop(ctx);
+        // 窗口从隐藏 / 睡眠里回来时重拉旧载荷（与 watch 长轮询互补：那条只保证角标和通知）。
+        startResumeRefresh(ctx);
       },
     };
   },
