@@ -21,7 +21,7 @@
 DSH 用**安装 spec** 装插件 —— 凡是 `pnpm add` 能吃的写法都行（registry 包名、git 地址、tarball、绝对路径）。选一个：
 
 ```bash
-# 1) 从 npm 装（0.14.0 起已发布；要钉版本就在后面写 @0.16.6）
+# 1) 从 npm 装（0.14.0 起已发布；要钉版本就在后面写 @0.16.7）
 plugin_manager install_bundle(target="dsh-jira-work-overview")
 
 # 2) 直接从 GitHub 装（不需要 npm 发布）
@@ -530,7 +530,7 @@ Zed（`zed`）、Sublime Text（`subl`）、gedit（`gedit`）——**找到可�
 
 ## 版本与升级
 
-当前版本 **0.16.6**（2026-11-26）。`CHANGELOG.md` 记了 40 个版本（0.1.0 起），GitHub 上有 **15 个 tag / Release**（0.13.0 → 0.16.6），**0.13.4 是第一个公开版本**——更早的 0.1.0–0.12.0 只存在于 `CHANGELOG.md` 与项目记录里，没有对应的提交与 tag，所以「以前的版本」= **0.13.0 及以后**。逐版的完整说明见 [CHANGELOG.md](CHANGELOG.md)。
+当前版本 **0.16.7**（2026-12-01）。`CHANGELOG.md` 记了 41 个版本（0.1.0 起），GitHub 上有 **16 个 tag / Release**（0.13.0 → 0.16.7），**0.13.4 是第一个公开版本**——更早的 0.1.0–0.12.0 只存在于 `CHANGELOG.md` 与项目记录里，没有对应的提交与 tag，所以「以前的版本」= **0.13.0 及以后**。逐版的完整说明见 [CHANGELOG.md](CHANGELOG.md)。
 
 ### 为什么有人还在装以前的版本
 
@@ -572,6 +572,7 @@ Zed（`zed`）、Sublime Text（`subl`）、gedit（`gedit`）——**找到可�
 | 0.16.4 | 2026-11-23 | **修复** | 全新 profile 上把邮箱、令牌、站点地址一起填好、只点「保存并验证」时地址没落盘，面板一直说没配站点地址；配置保存成功后还会自动重拉列表 |
 | 0.16.5 | 2026-11-24 | 功能 | **没配置时给的是表单而不是报错**：面板直接把「连接 Jira」表单（服务地址 / 邮箱 / API token）放在原来的失败位置，已保存的字段可留空，连接成功即重拉列表 |
 | 0.16.6 | 2026-11-26 | 功能 | **项目没绑工作区也能点「计划」**：绑了建在项目的工作区，没绑落到 DSH 的默认工作区（client 走 `workspaces.initializeDefault()`、host 走 `workspaceController.initializeDefault()`），只有两者都取不到才报错，文案也写明是「也取不到默认工作区」 |
+| 0.16.7 | 2026-12-01 | **修复 + 性能** | 挂起 / 合盖后重开面板列表停在旧数据上（补恢复重拉与 watch 刷新，新增 `test/dsh-jira-resume.mjs`）；面板整条路径少打 3 个 Jira 请求（翻到底本地统计总数、活跃迭代与翻页并行）；**首屏先画第一页**，全量在后台补 |
 
 > 0.1.0–0.12.0 这 15 个版本都发生在 2026-11-18 同一天；0.13.0 起才有 tag 与 Release。
 > 想装某个旧版本：`plugin_manager install_bundle(target="github:EagleSoap/dsh-jira-work-overview#v0.13.2")`，或从 npm 钉版本 `target="dsh-jira-work-overview@0.14.0"`（npm 上最早的版本是 0.14.0）。

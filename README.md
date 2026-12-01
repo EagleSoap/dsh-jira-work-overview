@@ -38,7 +38,7 @@ Show **your** Jira work items — with their real workflow status — inside [De
 DSH installs plugins from an **installation spec** — anything `pnpm add` accepts (registry package name, git URL, tarball, absolute path). Pick one:
 
 ```bash
-# 1) from the npm registry (published since 0.14.0; pin a version with @0.16.6)
+# 1) from the npm registry (published since 0.14.0; pin a version with @0.16.7)
 plugin_manager install_bundle(target="dsh-jira-work-overview")
 
 # 2) straight from GitHub (no npm publishing needed)
@@ -270,7 +270,7 @@ Behind a corporate proxy on Windows, DSH needs the proxy env vars it was started
 
 ## Versions and upgrades
 
-The current version is **0.16.6** (2026-11-26). The changelog records 40 versions (from 0.1.0); GitHub carries **15 tags / releases** (0.13.0 → 0.16.6), and **0.13.4 was the first public release** — the earlier 0.1.0–0.12.0 exist only in `CHANGELOG.md` and the project notes, with no commit or tag behind them, so "an older version" means **0.13.0 or later**. Every release is described in [CHANGELOG.md](CHANGELOG.md).
+The current version is **0.16.7** (2026-12-01). The changelog records 41 versions (from 0.1.0); GitHub carries **16 tags / releases** (0.13.0 → 0.16.7), and **0.13.4 was the first public release** — the earlier 0.1.0–0.12.0 exist only in `CHANGELOG.md` and the project notes, with no commit or tag behind them, so "an older version" means **0.13.0 or later**. Every release is described in [CHANGELOG.md](CHANGELOG.md).
 
 ### Why people still install older versions
 
@@ -312,6 +312,7 @@ The current version is **0.16.6** (2026-11-26). The changelog records 40 version
 | 0.16.4 | 2026-11-23 | **fix** | on a fresh profile, filling email + token + site URL and clicking only **Save & verify** left the URL unsaved, so the panel always said there was no site URL; the panel now also reloads automatically after a successful save |
 | 0.16.5 | 2026-11-24 | feature | **nothing configured shows a form, not an error**: the panel body is the Connect Jira form (site URL / email / API token) in the old failure slot, saved fields can stay empty, and the list reloads once Jira accepts the pair |
 | 0.16.6 | 2026-11-26 | feature | **`☰ Plan` works on an unlinked project too**: the planning conversation lands in the project's workspace when there is one and in DSH's default Workspace otherwise (resolved through `workspaces.initializeDefault()` client-side and `workspaceController.initializeDefault()` host-side); only when neither resolves does it fail, with copy that says so |
+| 0.16.7 | 2026-12-01 | **fix + perf** | after a long suspend / lid close the panel kept showing the old list (resume + watch refresh, new `test/dsh-jira-resume.mjs`); the panel path now makes 3 fewer Jira requests (local totals, sprint lookup in parallel); **the first page paints first**, the full load replaces it in the background |
 
 > 0.1.0–0.12.0 all happened on 2026-11-18; tags and GitHub Releases start at 0.13.0.
 > To install an older version: `plugin_manager install_bundle(target="github:EagleSoap/dsh-jira-work-overview#v0.13.2")`, or pin the npm version with `target="dsh-jira-work-overview@0.14.0"` (the earliest version on npm is 0.14.0).

@@ -6,6 +6,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [0.16.7] - 2026-12-01
+
 ### Fixed
 
 - **长时间挂起 / Mac 合盖后再打开，面板列表停在旧数据上（角标却在动）。** 列表只在「首次打开 /
