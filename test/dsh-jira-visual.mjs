@@ -729,6 +729,15 @@ check(
   'G 两处遮罩仍然压暗（只是去掉了模糊）',
 );
 
+/* 左栏底部动作区（slot sidebar.footer.action）在基座里是 display:flex 的横排：空间够时本入口会跟
+   别的插件入口（如 dsh-cost-meter 的 chip）左右并排。这里钉住「入口独占一行」的两个前提 ——
+   动作区允许换行 + 入口主轴基准 100%；选择器只认槽位锚点的 data-slot，不认基座的哈希类名。 */
+check(
+  /div:has\(> \[data-slot="sidebar\.footer\.action"\]\)\{[^}]*flex-wrap:wrap/.test(cssBody)
+  && /\.jmw-entry\{[^}]*flex:1 1 100%/.test(cssBody),
+  'M 左栏入口独占一行（动作区能换行 + 入口主轴基准 100%）',
+);
+
 panel = renderPanel();
 const expandedOptions = virtualState.options.at(-1);
 const keyOf = (options, index) => (typeof options?.getItemKey === 'function' ? options.getItemKey(index) : undefined);
@@ -1289,6 +1298,6 @@ panel = renderPanel();
 check(rows(panel).length === 3, 'L 切回「按迭代」行数不变（两种视图共用同一批数据）', String(rows(panel).length));
 
 for (const off of effects) { try { off?.(); } catch { /* ignore */ } }
-console.log(failed === 0 ? '\n=== visual G/H/I/J/K 段（条目身份 / 估算 / 优先级名次 / 失败提示 / 改状态就地更新 / 搜索）：全部通过 ===' : `\n=== visual G/H/I/J/K 段（条目身份 / 估算 / 优先级名次 / 失败提示 / 改状态就地更新 / 搜索）：${failed} 项失败 ===`);
+console.log(failed === 0 ? '\n=== visual G/H/I/J/K/M 段（条目身份 / 估算 / 优先级名次 / 失败提示 / 改状态就地更新 / 搜索 / 左栏入口独占一行）：全部通过 ===' : `\n=== visual G/H/I/J/K/M 段（条目身份 / 估算 / 优先级名次 / 失败提示 / 改状态就地更新 / 搜索 / 左栏入口独占一行）：${failed} 项失败 ===`);
 console.log('done');
 process.exit(failed === 0 ? 0 : 1);

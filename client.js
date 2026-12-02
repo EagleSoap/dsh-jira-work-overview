@@ -2088,13 +2088,20 @@ window.__ModuleLoader__.load({
   white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .jmw-entry-badge{flex:none;min-width:18px;height:18px;padding:0 5px;font-size:11px;line-height:18px;text-align:center;
   border-radius:9px;color:#fff;background:var(--dsw-alias-state-error-primary,#d64545)}
-.jmw-entry{display:flex;align-items:center;gap:8px;width:100%;padding:7px 10px;font:inherit;font-size:13px;
+/* 基座左栏底部的动作区（slot sidebar.footer.action）本身是 display:flex 的横排：空间够时
+   本入口会跟别的插件入口（如 dsh-cost-meter 的圆角 chip）左右并排，标题被挤窄。这里只动换行：
+   动作区允许换行 + 本入口主轴基准占满一行，于是本入口独占一行，别人的入口自然落到下一行，
+   不改变它们自己的尺寸和顺序。选择器走槽位锚点的 data-slot 属性（锚点 display:contents，
+   入口是动作区的直接 flex 子项），不依赖基座的 CSS Module 哈希类名。 */
+div:has(> [data-slot="sidebar.footer.action"]){flex-wrap:wrap}
+.jmw-entry{display:flex;align-items:center;gap:8px;width:100%;flex:1 1 100%;padding:7px 10px;font:inherit;font-size:13px;
   color:var(--dsw-alias-label-secondary,#5c6270);background:transparent;border:0;border-radius:var(--dsw-radius-sm,8px);
   cursor:pointer;text-align:left}
 .jmw-entry:hover{color:var(--dsw-alias-label-primary,#1b1d22);background:var(--dsw-alias-interactive-bg-hover,rgba(38,49,72,.06))}
 .jmw-entry.narrow{width:auto;justify-content:center;padding:7px}
 .jmw-entry svg{flex:none}
-.jmw-entry-label{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* 入口独占一行后，标题占满剩余宽度、未读角标贴到行尾（以前挤在标题后面，整行加宽后看着像没对齐）。 */
+.jmw-entry-label{flex:1 1 auto;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .jmw-cred{display:flex;flex-direction:column;gap:8px;padding:14px 2px 4px;font-size:13px;
   color:var(--dsw-alias-label-primary,#1b1d22)}
 .jmw-cred-title{margin:0;font-size:13px;font-weight:600}

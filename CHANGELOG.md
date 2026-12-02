@@ -6,6 +6,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+### Changed
+
+- **左侧栏入口独占一行，不再跟别的插件入口左右并排。** 基座的底部动作区（slot
+  `sidebar.footer.action`）是 `display:flex` 的横排，空间够时本入口会和 `dsh-cost-meter` 的圆角
+  chip 挤在同一行，标题被压窄。现在动作区允许换行、本入口主轴基准占满一行：本入口独占一行，别的
+  入口自然换到下一行（不动它们的尺寸与顺序）；标题占满剩余宽度，未读角标贴到行尾。选择器只认槽位
+  锚点的 `data-slot` 属性，不用基座的 CSS Module 哈希类名。`test/dsh-jira-visual.mjs` 新增 M 段钉住
+  这两条声明。
+
 ## [0.16.7] - 2026-12-01
 
 ### Fixed
