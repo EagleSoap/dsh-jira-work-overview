@@ -6,6 +6,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [0.16.8] - 2026-12-02
+
 ### Changed
 
 - **左侧栏入口独占一行，不再跟别的插件入口左右并排。** 基座的底部动作区（slot
