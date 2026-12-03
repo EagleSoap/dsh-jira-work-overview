@@ -6,6 +6,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+### Changed
+
+- **README 精简**：`README.md` 413 → 153 行、`README.zh.md` 721 → 153 行。删掉 41 行的版本历史表、约 40 行的「Fixed issues」表、平台能力矩阵、四种安装方式的细节与重复的规划走查，改成要点 + 指到 `CHANGELOG.md`；安装 spec、首次配置、全部配置键、排障要点、开发/测试命令与安全口径都保留。截图仍为 8 张，每张只跟一段要点走。
+
 ## [0.16.8] - 2026-12-02
 
 ### Changed
