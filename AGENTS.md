@@ -150,6 +150,14 @@ plugin_manager install_bundle(target="github:EagleSoap/dsh-jira-work-overview") 
 
 The client half needs no build; DSH serves the declared `./client` file.
 
+## DSH compatibility baseline
+
+`package.json` declares `engines.dsh: ^0.3.0-rc.1`. Once `engines.dsh` exists it alone decides whether a
+version may load (peer ranges are ignored), and prereleases take part in matching — `^0.3.0` rejects
+`0.3.0-rc.1`, so the suffix must stay. `test/dsh-jira-release.mjs` pins the shape. Raise this floor (and the
+README line) whenever a DSH release removes a surface the plugin uses; verify against the installed
+`docs/upgrade-guide/README.md` (version dir `v<T>` = the release being left) and a live install.
+
 ## Known open items (as of 0.13.4)
 
 - **0.13.3's two reported fixes were confirmed in a real browser** (user-verified 2026-11-19, DSH Desktop

@@ -41,6 +41,9 @@ check('peerDependencies 声明了 @deepseek-ai/schemastery', Boolean(pkg.peerDep
 check('publishConfig 指向官方 registry', pkg.publishConfig?.registry === 'https://registry.npmjs.org', String(pkg.publishConfig?.registry));
 check('publishConfig.access = public', pkg.publishConfig?.access === 'public', String(pkg.publishConfig?.access));
 check('engines.node 有下限', /^>=\d+/.test(String(pkg.engines?.node ?? '')), String(pkg.engines?.node));
+// DSH 0.3.0-rc.1 起 `engines.dsh` 一旦存在就**单独决定**能否加载（peerDependencies 被忽略），
+// 所以下限必须带上预发布后缀：`^0.3.0` 不认 0.3.0-rc.1。这里钉住形状，避免有人手改成裸版本号。
+check('engines.dsh 是有下界的 semver 范围（保留预发布后缀）', /^\^?\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$/.test(String(pkg.engines?.dsh ?? '')), String(pkg.engines?.dsh));
 check('没有 postinstall / preinstall 之类的安装脚本', !pkg.scripts || !Object.keys(pkg.scripts).some((name) => /^(pre|post)?install$/.test(name)), JSON.stringify(pkg.scripts ?? {}));
 check('dsh.bundle.patch 指向 cordis.patch.yml', pkg.dsh?.bundle?.patch === './cordis.patch.yml' && existsSync(join(WS, 'cordis.patch.yml')), String(pkg.dsh?.bundle?.patch));
 

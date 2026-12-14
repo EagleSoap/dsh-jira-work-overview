@@ -8,6 +8,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Changed
 
+- **声明 `engines.dsh: ^0.3.0-rc.1`，把兼容基线钉在 DSH 0.3.0-rc.1 上。** 2026-12-14 的定期巡检里，本机 DSH 从
+  `0.2.2-rc.3` 升到 `0.3.0-rc.1`：按 DSH 的
+  [`engines.dsh` 规则](https://github.com/EagleSoap/dsh-jira-work-overview#requirements)，这个字段一旦存在就**单独
+  决定**能否加载（`peerDependencies` 被忽略），且预发布版本参与匹配——`^0.3.0` 不认 `0.3.0-rc.1`，所以下限写成
+  `^0.3.0-rc.1`。实际兼容性已逐项核对：React 18 → 19（本插件只用 `react-dom` 的 `createPortal`，没有
+  `ReactDOM.render` / `findDOMNode` / `defaultProps`）、`@deepseek-ai/dsh-session` → `dsh-session-store`（本插件
+  不挂载会话行，只读客户端的 `sessions` 服务）、`conversation.session.panel.indicator` 槽位移除（本插件未使用）。
+  两个 README 的「环境要求」同步写明下限；`test/dsh-jira-release.mjs` 新增一条断言钉住这个范围的形状（防止有人
+  手改成裸 `^0.3.0`）。
 - **README 精简**：`README.md` 413 → 153 行、`README.zh.md` 721 → 153 行。删掉 41 行的版本历史表、约 40 行的「Fixed issues」表、平台能力矩阵、四种安装方式的细节与重复的规划走查，改成要点 + 指到 `CHANGELOG.md`；安装 spec、首次配置、全部配置键、排障要点、开发/测试命令与安全口径都保留。截图仍为 8 张，每张只跟一段要点走。
 
 ## [0.16.8] - 2026-12-02
