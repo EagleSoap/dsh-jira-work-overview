@@ -6,6 +6,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [0.16.9] - 2026-12-14
+
 ### Changed
 
 - **声明 `engines.dsh: ^0.3.0-rc.1`，把兼容基线钉在 DSH 0.3.0-rc.1 上。** 2026-12-14 的定期巡检里，本机 DSH 从
