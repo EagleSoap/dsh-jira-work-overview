@@ -360,10 +360,13 @@ const TEXT = {
     'tool.myWork.jql': '自定义 JQL；给出时覆盖 scope',
     'tool.myWork.limit': '返回条数；0 = 不限制（默认 0，一直翻页到没有下一页为止，安全上限 5000 条），正数范围 10–5000',
     'tool.myWork.status': '只看某个工作流状态（状态名，例如 "IN QA" / "已完成"）；省略或空串 = 全部；非法值忽略',
-    'tool.issue.description': '读取单条 Jira issue 的完整内容：核心字段、描述（ADF 转为纯文本）以及可选的评论。用来了解某个需求具体要做什么、涉及哪些页面和验收条件。',
+    'tool.issue.description': '读取单条 Jira issue 的完整内容：核心字段、描述（ADF 转为纯文本），以及可选的评论、工时记录与变更历史。用来了解某个需求具体要做什么、涉及哪些页面和验收条件。',
     'tool.issue.key': 'issue key，例如 APP-3489',
     'tool.issue.comments': '是否附带评论，默认 false',
     'tool.issue.commentLimit': '最多返回多少条评论，默认 10，上限 50',
+    'tool.issue.worklog': '是否附加工时记录（worklog），默认 false',
+    'tool.issue.changelog': '是否附加变更历史（changelog），默认 false',
+    'tool.issue.historyLimit': '工时 / 变更历史最多返回多少条，默认 20，上限 100',
     'tool.transition.description': '查看某个 issue 当前可用的状态流转（Jira 只允许工作流定义的流转，不是随便写状态名），并在显式 apply=true 时把 issue 流转到新状态。默认只预览、不写入。',
     'tool.transition.to': '目标状态名（如 "IN QA" / "完成"）或流转 id（如 "81"）；省略则只列出可用流转',
     'tool.transition.apply': 'true 才真正执行流转；默认 false 只预览要做的改动',
@@ -391,6 +394,7 @@ const TEXT = {
     'epic.none': '无 epic',
     // 文本列表
     'list.header': '## {scope} — {count} 条',
+    'list.headerTotal': '## {scope} — 共 {total} 条（本次 {count} 条）',
     'list.meta': '- Jira：{baseUrl}　项目：{project}　账号：{account}',
     'list.accountMissing': '(未配置 email)',
     'list.credentialSource': '- 凭据来源：{source}',
@@ -430,6 +434,13 @@ const TEXT = {
     'issue.commentsHeader': '## 评论（共 {total} 条，显示最近 {shown} 条）',
     'issue.noComments': '（无评论）',
     'issue.emptyComment': '（空）',
+    'issue.worklogHeader': '## 工时（共 {total} 条，显示最近 {shown} 条）',
+    'issue.noWorklog': '（无工时记录）',
+    'issue.worklogUnavailable': '（工时取不到：{message}）',
+    'issue.changelogHeader': '## 变更历史（共 {total} 条，显示最近 {shown} 条）',
+    'issue.noChangelog': '（无变更记录）',
+    'issue.changelogUnavailable': '（变更历史取不到：{message}）',
+    'issue.changeRow': '- {field}：{from} → {to}',
     'issue.attachment': '[附件]',
     // 变化描述与系统通知
     'change.new': '{key} {summary}（{status}）',
@@ -561,10 +572,13 @@ const TEXT = {
     'tool.myWork.jql': 'Custom JQL; overrides scope when given',
     'tool.myWork.limit': 'Number of issues to return; 0 = unlimited (default 0, pages until there is no next page, safety cap 5000 items), a positive value ranges 10-5000',
     'tool.myWork.status': 'Only one workflow status (status name, for example "IN QA"); empty means all; an invalid value is ignored',
-    'tool.issue.description': 'Read the full content of a single Jira issue: core fields, description (ADF converted to plain text) and optional comments. Use it to learn what a requirement asks for, which pages it touches and its acceptance criteria.',
+    'tool.issue.description': 'Read the full content of a single Jira issue: core fields, description (ADF converted to plain text), plus optional comments, worklog and change history. Use it to learn what a requirement asks for, which pages it touches and its acceptance criteria.',
     'tool.issue.key': 'issue key, for example APP-3489',
     'tool.issue.comments': 'Whether to include comments, default false',
     'tool.issue.commentLimit': 'Maximum number of comments to return, default 10, cap 50',
+    'tool.issue.worklog': 'Whether to include the worklog, default false',
+    'tool.issue.changelog': 'Whether to include the change history, default false',
+    'tool.issue.historyLimit': 'Maximum number of worklog entries / changes to return, default 20, cap 100',
     'tool.transition.description': 'Show the transitions currently available for an issue (Jira only allows transitions defined by the workflow, not arbitrary status names), and move the issue to a new status when apply=true is passed explicitly. Preview only by default, no writes.',
     'tool.transition.to': 'Target status name (for example "IN QA" / "Done") or transition id (for example "81"); omit it to just list the available transitions',
     'tool.transition.apply': 'Only true actually performs the transition; default false previews the change',
@@ -588,6 +602,7 @@ const TEXT = {
     'sprint.readFailed': 'Failed to read the active sprint of board {boardId}: {message}',
     'epic.none': 'No epic',
     'list.header': '## {scope} — {count} items',
+    'list.headerTotal': '## {scope} — {total} total ({count} fetched)',
     'list.meta': '- Jira: {baseUrl} · Project: {project} · Account: {account}',
     'list.accountMissing': '(email not configured)',
     'list.credentialSource': '- Credential source: {source}',
@@ -626,6 +641,13 @@ const TEXT = {
     'issue.commentsHeader': '## Comments ({total} total, showing the latest {shown})',
     'issue.noComments': '(no comments)',
     'issue.emptyComment': '(empty)',
+    'issue.worklogHeader': '## Worklog ({total} entries, showing the latest {shown})',
+    'issue.noWorklog': '(no worklog)',
+    'issue.worklogUnavailable': '(worklog unavailable: {message})',
+    'issue.changelogHeader': '## Change history ({total} entries, showing the latest {shown})',
+    'issue.noChangelog': '(no changes)',
+    'issue.changelogUnavailable': '(change history unavailable: {message})',
+    'issue.changeRow': '- {field}: {from} → {to}',
     'issue.attachment': '[attachment]',
     'change.new': '{key} {summary} ({status})',
     'change.status': '{key} {from} → {to}',
@@ -3679,7 +3701,10 @@ function myWorkTool(jira, settings) {
       const filteredJql = applyStatus(jql, status);
 
       const page = await searchIssues(jira, filteredJql, limit, exec?.signal);
-      return renderWorkList(page.issues, filteredJql, scope, jira, page.hasMore ? page.limit : 0);
+      // 只有被条数上限截断时才补一次准确总数（一次 approximate-count）；没截断时 issues.length 就是总数，
+      // 白打这一次 count 只会多一个 RTT。
+      const total = page.hasMore ? await countIssues(jira, filteredJql, exec?.signal) : undefined;
+      return renderWorkList(page.issues, filteredJql, scope, jira, page.hasMore ? page.limit : 0, total);
     },
   };
 }
@@ -3694,6 +3719,9 @@ function issueTool(jira, settings) {
         key: { type: 'string', description: t('tool.issue.key') },
         comments: { type: 'boolean', description: t('tool.issue.comments') },
         comment_limit: { type: 'integer', description: t('tool.issue.commentLimit') },
+        worklog: { type: 'boolean', description: t('tool.issue.worklog') },
+        changelog: { type: 'boolean', description: t('tool.issue.changelog') },
+        history_limit: { type: 'integer', description: t('tool.issue.historyLimit') },
       },
       required: ['key'],
     },
@@ -3714,19 +3742,25 @@ function issueTool(jira, settings) {
       }
 
       const withComments = input.comments === true;
+      const withWorklog = input.worklog === true;
+      const withChangelog = input.changelog === true;
+      const historyLimit = clampInt(input.history_limit, 1, 100, 20);
       const fields = [...LIST_FIELDS, await resolveSprintField(jira, signal), 'description', 'created', 'components'];
       if (withComments) fields.push('comment');
 
-      const issue = await jira.get(
-        `/rest/api/3/issue/${encodeURIComponent(key)}`,
-        { fields: fields.join(',') },
-        signal,
-      );
+      // 三个请求并行：工时与变更历史是独立子资源（不是 issue 的 expand），串起来会让「看一张卡」多等两个 RTT。
+      const [issue, worklog, changelog] = await Promise.all([
+        jira.get(`/rest/api/3/issue/${encodeURIComponent(key)}`, { fields: fields.join(',') }, signal),
+        withWorklog ? fetchWorklog(jira, key, historyLimit, signal) : undefined,
+        withChangelog ? fetchChangelog(jira, key, historyLimit, signal) : undefined,
+      ]);
 
       return renderIssue(issue, {
         settings,
         includeComments: withComments,
         commentLimit: clampInt(input.comment_limit, 1, 50, 10),
+        worklog,
+        changelog,
       });
     },
   };
@@ -3789,10 +3823,13 @@ function projectSummary(issues, fallback) {
   return names.length === 1 ? names[0] : t('list.projectCount', { names: names.join(t('sep.list')), count: names.length });
 }
 
-function renderWorkList(issues, jql, scope, jira, limitHit) {
+function renderWorkList(issues, jql, scope, jira, limitHit, total) {
   const settings = jira.settings;
+  // 被条数上限截断时 issues.length 只是「这次取到的」：能拿到准确总数就明说，别让 10 条看起来像全部。
   const lines = [
-    t('list.header', { scope: scopeLabel(scope), count: issues.length }),
+    Number.isFinite(total) && total > issues.length
+      ? t('list.headerTotal', { scope: scopeLabel(scope), total, count: issues.length })
+      : t('list.header', { scope: scopeLabel(scope), count: issues.length }),
     '',
     t('list.meta', {
       baseUrl: baseUrlOf(settings),
@@ -4114,6 +4151,69 @@ function buildIssueJson(issue, jira, ranks) {
   };
 }
 
+/**
+ * 工时与变更历史都是 issue 的**独立子资源**（不在 `expand` 里），而且只是附带信息：取不到时不能让整张卡
+ * 失败（站点没开 Tempo、权限不足都回 403），所以失败就降级成一行「取不到」——和 `countIssues` 同一口径。
+ * `total` 是服务端的总条数，可能大于这次取到的 `rows`；头部据此如实写「共 N 条，显示最近 M 条」。
+ */
+async function fetchWorklog(jira, key, limit, signal) {
+  try {
+    const body = await jira.get(`/rest/api/3/issue/${encodeURIComponent(key)}/worklog`, { maxResults: limit }, signal);
+    const rows = Array.isArray(body?.worklogs) ? body.worklogs : [];
+    const total = Number.isFinite(Number(body?.total)) ? Number(body.total) : rows.length;
+    return { rows, total };
+  } catch (error) {
+    return { failed: true, message: String(error?.message ?? error) };
+  }
+}
+
+async function fetchChangelog(jira, key, limit, signal) {
+  try {
+    const body = await jira.get(`/rest/api/3/issue/${encodeURIComponent(key)}/changelog`, { maxResults: limit }, signal);
+    const rows = Array.isArray(body?.values) ? body.values : [];
+    const total = Number.isFinite(Number(body?.total)) ? Number(body.total) : rows.length;
+    return { rows, total };
+  } catch (error) {
+    return { failed: true, message: String(error?.message ?? error) };
+  }
+}
+
+function worklogLines(section) {
+  if (!section) return [];
+  if (section.failed) return ['', t('issue.worklogUnavailable', { message: section.message })];
+  const lines = ['', t('issue.worklogHeader', { total: section.total, shown: section.rows.length })];
+  if (!section.rows.length) return [...lines, '', t('issue.noWorklog')];
+  for (const row of section.rows) {
+    const who = row?.author?.displayName ?? t('common.unknown');
+    const when = typeof row?.started === 'string' ? row.started.replace('T', ' ').slice(0, 16) : '';
+    // 时长用 Jira 自己给的 timeSpent：它按用户的 Jira 语言格式化，属于 Jira 数据，原样渲染。
+    const spent = String(row?.timeSpent ?? '').trim();
+    const comment = adfToText(row?.comment).trim();
+    lines.push('', `**${who}**${when ? ` · ${when}` : ''}${spent ? ` · ${spent}` : ''}${comment ? ` · ${comment}` : ''}`);
+  }
+  return lines;
+}
+
+function changelogLines(section) {
+  if (!section) return [];
+  if (section.failed) return ['', t('issue.changelogUnavailable', { message: section.message })];
+  const lines = ['', t('issue.changelogHeader', { total: section.total, shown: section.rows.length })];
+  if (!section.rows.length) return [...lines, '', t('issue.noChangelog')];
+  for (const row of section.rows) {
+    const who = row?.author?.displayName ?? t('common.unknown');
+    const when = typeof row?.created === 'string' ? row.created.replace('T', ' ').slice(0, 16) : '';
+    lines.push('', `**${who}**${when ? ` · ${when}` : ''}`);
+    for (const item of Array.isArray(row?.items) ? row.items : []) {
+      lines.push(t('issue.changeRow', {
+        field: String(item?.field ?? '').trim() || t('common.unknown'),
+        from: String(item?.fromString ?? '').trim() || '—',
+        to: String(item?.toString ?? '').trim() || '—',
+      }));
+    }
+  }
+  return lines;
+}
+
 function renderIssue(issue, options) {
   const fields = issue?.fields ?? {};
   const lines = [`# ${issue?.key ?? '?'} ${String(fields.summary ?? '').trim()}`.trim()];
@@ -4159,6 +4259,9 @@ function renderIssue(issue, options) {
       }
     }
   }
+
+  if (options.worklog) lines.push(...worklogLines(options.worklog));
+  if (options.changelog) lines.push(...changelogLines(options.changelog));
 
   return lines.join('\n').replace(/\n{3,}/g, '\n\n').trim();
 }

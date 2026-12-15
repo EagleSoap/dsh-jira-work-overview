@@ -99,7 +99,7 @@ Everything else lives in **Configure** in the panel header. Prefer files? Add an
 /jira project = APP AND duedate is not EMPTY
 ```
 
-**Agent tools.** `jira_my_work` (my issues: `scope` = `open` / `sprint` / `all` or your own `jql`, plus `status` / `limit`), `jira_issue` (one issue in full, description as plain text, optional comments), `jira_transition` (list an issue's transitions, or apply one with `apply: true`).
+**Agent tools.** `jira_my_work` (my issues: `scope` = `open` / `sprint` / `all` or your own `jql`, plus `status` / `limit`; when the result is truncated the header carries the accurate total), `jira_issue` (one issue in full, description as plain text, optional comments / `worklog` / `changelog`), `jira_transition` (list an issue's transitions, or apply one with `apply: true`).
 
 <img src="docs/images/panel-search.png" width="1040" alt="A search inside the panel: the header field is open, hits are grouped by sprint with their epic line and the same filters">
 

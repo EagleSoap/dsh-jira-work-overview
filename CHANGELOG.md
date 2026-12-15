@@ -6,6 +6,24 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+### Added
+
+- **`jira_issue` 补两条只读信息：`worklog`（工时）与 `changelog`（变更历史）。** 两者都是 issue 的独立子资源
+  （`/rest/api/3/issue/{key}/worklog` / `/changelog`，不在 `expand` 里），所以和主请求**并行**发出——串起来看一张卡
+  要多等两个 RTT。默认都不取；`history_limit` 控制条数（默认 20，上限 100），头部写「共 N 条，显示最近 M 条」——
+  服务端的 `total` 与本次取到的条数分别呈现，分页没取全时不会假装是全部。时长直接用 Jira 自己的 `timeSpent`（按该
+  用户 Jira 语言格式化，属于 Jira 数据，原样渲染）；`fromString` 为空（新建字段那种）渲染成 `—`。**取不到不失败**：
+  403 或站点没开工时只降级成一行「（工时取不到：…）」，整张卡照常返回（与 `countIssues` 同一口径）。
+  **为什么不用 MCP 拿这两个能力**：2026-12-15 只读实测，MCP 的 `customFields` 按**显示名**键控、描述是
+  html/markdown 而非 ADF，且它的 OAuth 令牌 scope 是 `*:agent-interface`、打不了 Jira REST；插件既有的 REST
+  客户端同一个令牌直连，少一跳、少一层映射。
+
+### Changed
+
+- **`jira_my_work` 头部在结果被截断时给准确总数。** 以前头部只报「这次取到的条数」（`limit` 10 条时看起来像全部），
+  现在被 `limit` / 安全上限截断时补一次 `approximate-count`，头部改成「共 14 条（本次 10 条）」；**没截断时一次都不
+  多打**（`issues.length` 就是总数，白打一次 count 只多一个 RTT）。
+
 ## [0.16.9] - 2026-12-14
 
 ### Changed
