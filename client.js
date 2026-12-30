@@ -1912,10 +1912,12 @@ window.__ModuleLoader__.load({
    translateY(start) 绝对定位；DOM 里只有视口内的行 + overscan。组头 / 任务行 / 空态都是这里的一行。 */
 .jmw-vlist{position:relative;width:100%}
 .jmw-vrow{position:absolute;top:0;left:0;width:100%}
-.jmw-linkbtn{margin-left:auto;padding:3px 8px;font:inherit;font-size:12px;color:var(--dsw-alias-label-tertiary,#8a8f99);
+.jmw-linkbtn{margin-left:auto;margin-right:auto;padding:3px 8px;font:inherit;font-size:12px;color:var(--dsw-alias-label-tertiary,#8a8f99);
   background:transparent;border:0;border-radius:6px;cursor:pointer}
 .jmw-linkbtn:hover{color:var(--dsw-alias-label-primary,#1b1d22);background:var(--dsw-alias-interactive-bg-hover,rgba(38,49,72,.06))}
 /* 项目切换：横向滚动的 tab 条 + 左右箭头（项目多了也能翻） */
+/* 项目 tab 行：默认一行（滚动按钮 + tab 条 + 分组 / 筛选 / 折叠全部）。只有 tab 条真的放不下时，
+   后面那组控件才折到下一行——分组 / 筛选自己先收缩（min-width:0 + 换行），不把 tab 挤没。 */
 .jmw-projects{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:0 18px 10px}
 .jmw-scrollbtn{flex:none;width:24px;height:24px;display:inline-flex;align-items:center;justify-content:center;padding:0;
   font:inherit;font-size:14px;line-height:1;cursor:pointer;border-radius:var(--dsw-radius-sm,8px);
@@ -1923,9 +1925,9 @@ window.__ModuleLoader__.load({
   border:1px solid var(--dsw-alias-border-l1,rgba(38,49,72,.1))}
 .jmw-scrollbtn:hover:not(:disabled){background:var(--dsw-alias-interactive-bg-hover,rgba(38,49,72,.06))}
 .jmw-scrollbtn:disabled{opacity:.4;cursor:default}
-/* 项目 tab 条：独占整行（flex-basis:100%），左/右滚动按钮与筛选控件折到第二行——
-   侧栏很窄时原来按剩余宽度收缩，OPC 这类靠后的 tab 只露一半，看起来像「没识别出来」。 */
-.jmw-projectstrip{flex:1 1 100%;min-width:0;display:flex;flex-wrap:wrap;gap:6px;padding:2px 0}
+/* 项目 tab 条：吃剩余宽度（flex-basis:12em，控件挤不下时它会先掉到下一行而不是被压成 0），
+   内部允许换行——侧栏一窄，OPC 这类靠后的 tab 不会被滚出视野（2026-12-30 用户报「没识别出来」）。 */
+.jmw-projectstrip{flex:1 1 12em;min-width:8em;display:flex;flex-wrap:wrap;gap:6px;padding:2px 0}
 .jmw-projectstrip::-webkit-scrollbar{height:5px}
 .jmw-projectstrip::-webkit-scrollbar-thumb{background:var(--dsw-alias-scrollbar-bg-l2,rgba(0,0,0,.18));border-radius:3px}
 .jmw-pill{flex:none;display:inline-flex;align-items:center;gap:5px;padding:3px 10px;font:inherit;font-size:11.5px;
@@ -1935,7 +1937,7 @@ window.__ModuleLoader__.load({
 .jmw-pill:hover{border-color:var(--dsw-alias-border-l2,rgba(38,49,72,.18))}
 .jmw-pill.on{color:#ffffff;background:#4d6bfe;border-color:#4d6bfe}
 /* 分组维度（按迭代 / 按 epic）：段控，样式跟筛选按钮同一套，只多一条竖线分隔 */
-.jmw-groupmode{flex:none;display:inline-flex;align-items:center;gap:2px}
+.jmw-groupmode{flex:0 1 auto;min-width:0;display:inline-flex;flex-wrap:wrap;align-items:center;gap:2px}
 .jmw-groupmode .jmw-filterbtn{border-radius:999px}
 /* 从属关系行（epic / 父任务）：一行小字，带前缀箭头，点一下跳到那条任务 */
 .jmw-rel{display:flex;align-items:center;gap:5px;width:100%;min-width:0;margin-top:2px;padding:0 18px 2px 44px;
@@ -2170,13 +2172,13 @@ div:has(> [data-slot="sidebar.footer.action"]){flex-wrap:wrap}
   border:1px solid color-mix(in srgb,var(--dsw-alias-brand-primary,#4d6bfe) 35%,transparent)}
 .jmw-linkbtn:hover{background:color-mix(in srgb,var(--dsw-alias-brand-primary,#4d6bfe) 10%,transparent)}
 .jmw-pill.target{outline:2px dashed color-mix(in srgb,var(--dsw-alias-brand-primary,#4d6bfe) 55%,transparent);outline-offset:1px}
-.jmw-projects{display:flex;align-items:center;gap:6px;padding:0 18px 4px}
+.jmw-projects{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:0 18px 4px}
 .jmw-scrollbtn{flex:none;width:24px;height:24px;display:inline-flex;align-items:center;justify-content:center;
   padding:0;font:inherit;font-size:15px;line-height:1;cursor:pointer;border-radius:var(--dsw-radius-sm,8px);
   color:var(--dsw-alias-label-secondary,#5c6270);background:transparent;
   border:1px solid var(--dsw-alias-border-l1,rgba(38,49,72,.1))}
 .jmw-scrollbtn:hover{background:var(--dsw-alias-interactive-bg-hover,rgba(38,49,72,.06))}
-.jmw-projectstrip{flex:1 1 100%;min-width:0;display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:2px 0;
+.jmw-projectstrip{flex:1 1 12em;min-width:8em;display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:2px 0;
   scroll-behavior:smooth;scrollbar-width:thin}
 .jmw-projectstrip::-webkit-scrollbar{height:5px}
 .jmw-projectstrip::-webkit-scrollbar-thumb{background:var(--dsw-alias-scrollbar-bg-l2,rgba(0,0,0,.18));border-radius:3px}

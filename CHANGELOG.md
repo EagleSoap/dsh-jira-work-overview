@@ -9,22 +9,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 ### Fixed
 
 - **窄侧栏下面板只露出一个项目 tab，后面的项目看起来「没被识别出来」。** 项目 tab 条放在标题下一行，与左右滚动按钮、
-  「按迭代 / 按 epic」「筛选」「展开 / 折叠全部」共用一行，且用 `flex:1` 去抢剩余宽度——侧栏一窄，OPC 这类靠后的 tab
-  就被滚出视野，只剩一个 FTU 加一个 `›`。现在 tab 条 `flex:1 1 100%` + `flex-wrap:wrap` **独占一整行并自动换行**，
-  分组 / 筛选控件折到下一行，任何宽度下所有项目都看得全；数据侧本来就正确（面板首次拉取是 `--limit=0` 全量，
-  tab 由结果里出现的项目键生成）。`test/dsh-jira-visual.mjs` 新增断言钉住这两条 CSS，防止回归。
-
-- **`engines.dsh` 从 `^0.3.0-rc.1` 放宽为 `>=0.3.0-rc.1 <0.5.0`——DSH 0.4.0-rc.2 拒绝装载 0.16.9。**
-  DSH 的规则是 `engines.dsh` 一旦存在就**单独**决定能否加载，`^0.3.0-rc.1` 把 0.3.x 封了顶，于是 0.4.0-rc.2 报
-  `Plugin dsh-jira-work-overview@0.16.9 is incompatible with dsh 0.4.0-rc.2`。改为区间形式：下限保留预发布后缀
-  （`^0.3.0` 不认 `0.3.0-rc.1`），上限写 `<0.5.0`，下一个次版本必须先核对再放宽。0.4.0-rc.1 → rc.2 之间没有破坏
-  性变更影响本插件（逐项核对：Cordis 关联服务键 `.`→`:`——本插件用到的服务名不含点、`ctx` 生命周期的 `event`/
-  `std:event` 不受影响；`ctx.on()` 的布尔简写——本插件只用 2 参数形式；`timer` → `std:timer`——本插件刻意不用
-  timer 服务，走原生 `setTimeout` + `ctx.effect` 清理；`size transcript content` 只影响 Chat 转录内的组件，
-  侧栏面板不受影响；`ctx.agents` / `dsh-llm/types` / PTC 运行时 / Forge 分域 / Workspace Files 的 `WorkspaceLocation`
-  ——本插件均未使用）。重装后 0.4.0-rc.2 上 `fiberPhase: active`，离线套件 20/20，真站点实调 `jira_my_work`
-  （5 条）与 `jira_issue`（worklog / changelog 子资源）正常。`test/dsh-jira-release.mjs` 的断言从「裸范围」改成
-  「必须上下限都写」，防止再退化成单侧范围；两个 README 的「环境要求」同步。
+  「按迭代 / 按 epic」「筛选」「展开 / 折叠全部」共用一行，且用 `flex:1` 去抢剩余宽度——侧栏一窄，靠后的项目 tab
+  就被滚出视野，只剩第一个项目加一个 `›`。现在 tab 条 `flex:1 1 12em` + `min-width:8em` + `flex-wrap:wrap`：
+  行内其余控件先各自收缩、内部换行，tab 条本身也换行，任何宽度下所有项目都直接看得见，而不是要靠滚动按钮翻。
+  数据侧本来就正确（面板首次拉取是 `--limit=0` 全量，tab 由结果里出现的项目键生成）。
+  `test/dsh-jira-visual.mjs` 的断言同步钉住这三条 CSS，防止回归。
 
 ### Added
 
