@@ -6,6 +6,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [0.16.10] - 2026-12-30
+
 ### Fixed
 
 - **`engines.dsh` 从 `^0.3.0-rc.1` 放宽为 `>=0.3.0-rc.1 <0.5.0`——DSH 0.4.0-rc.2 拒绝装载 0.16.9。**
