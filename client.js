@@ -146,6 +146,7 @@ window.__ModuleLoader__.load({
         searchPlaceholder: '搜索 Jira：摘要 / 描述 / 评论，或 issue key',
         searchHint: '回车搜索整站（不只指派给我的）；Esc 收起',
         searchClear: '清除搜索',
+        searchTabDisabled: '搜索时不能按项目筛选：先清掉搜索词',
         searchResultPrefix: '搜索：{query}',
         searchEmpty: '没有找到匹配的 issue',
         projectTabs: '项目',
@@ -385,6 +386,7 @@ window.__ModuleLoader__.load({
         searchPlaceholder: 'Search Jira: summary, description, comments, or an issue key',
         searchHint: 'Enter searches all of Jira (not just my issues); Esc closes',
         searchClear: 'Clear search',
+        searchTabDisabled: 'Project tabs are off while searching: clear the search first',
         searchResultPrefix: 'Search: {query}',
         searchEmpty: 'No matching issues found',
         projectTabs: 'Projects',
@@ -801,6 +803,10 @@ window.__ModuleLoader__.load({
 
     async function watchLoop() {
       let failures = 0;
+      // 重装插件的一瞬间：Host 先 dispose 旧 fiber，再 apply 新 fiber，页面里的长轮询可能刚好
+      // 撞进「旧路由已注销、新路由还没注册」的窗口，拿到一次 404。以前直接判「不支持」并永久退出，
+      // 面板就一直显示「实时监视不可用（HTTP 404）」，直到用户重开面板。给几次退避重试即可。
+      let routeMissing = 0;
       while (!watch.stopped) {
         const controller = typeof AbortController === 'function' ? new AbortController() : undefined;
         watch.controller = controller;
@@ -817,16 +823,27 @@ window.__ModuleLoader__.load({
             headers: { accept: 'application/json' },
             signal: controller?.signal,
           });
-          // 通道不存在（老宿主 / 没注册成功）就别再重试了，面板里说明一下即可。
-          if (response.status === 403 || response.status === 404 || response.status === 405) {
+          // 403 / 405 是真没有这条通道（老宿主 / 权限 / 方法不对），重试无意义。
+          if (response.status === 403 || response.status === 405) {
             patchWatch({ supported: false, reason: `HTTP ${response.status}` });
             return;
+          }
+          if (response.status === 404) {
+            routeMissing += 1;
+            if (routeMissing >= 4) {
+              patchWatch({ supported: false, reason: 'HTTP 404' });
+              return;
+            }
+            patchWatch({ supported: true, error: 'HTTP 404', failures: routeMissing });
+            await sleep(1200 * routeMissing);
+            continue;
           }
           if (!response.ok) throw new Error(`HTTP ${response.status}`);
           const payload = await response.json();
           const incoming = payload?.watch ?? null;
           const before = snapshot.watch?.counts?.total ?? 0;
           failures = 0;
+          routeMissing = 0;
           patchWatch({ supported: true, reason: '', error: '', failures: 0, ...(incoming ?? {}) });
           const total = incoming?.counts?.total ?? 0;
           // 面板开着、且这次真的多了变化，就顺手把列表刷成新的。**不要求之前已经有未读**：
@@ -1887,6 +1904,8 @@ window.__ModuleLoader__.load({
   color:var(--dsw-alias-label-secondary,#5c6270);background:var(--dsw-alias-interactive-bg-hover,rgba(38,49,72,.06));
   border:1px solid transparent}
 .jmw-pill:hover{border-color:var(--dsw-alias-border-l2,rgba(38,49,72,.18))}
+.jmw-pill[disabled]{opacity:.42;cursor:not-allowed}
+.jmw-pill[disabled]:hover{border-color:var(--dsw-alias-border-l1,rgba(38,49,72,.12))}
 .jmw-pill.on{color:#ffffff;background:#4d6bfe;border-color:#4d6bfe}
 /* 从属关系行（epic / 父任务）：一行小字，带前缀箭头，点一下跳到那条任务 */
 .jmw-rel{display:flex;align-items:center;gap:5px;width:100%;min-width:0;margin-top:2px;padding:0 18px 2px 44px;
@@ -2134,6 +2153,8 @@ div:has(> [data-slot="sidebar.footer.action"]){flex-wrap:wrap}
   line-height:1.4;cursor:pointer;white-space:nowrap;border-radius:999px;color:var(--dsw-alias-label-secondary,#5c6270);
   background:var(--dsw-alias-interactive-bg-hover,rgba(38,49,72,.06));border:1px solid transparent}
 .jmw-pill:hover{border-color:var(--dsw-alias-border-l2,rgba(38,49,72,.18))}
+.jmw-pill[disabled]{opacity:.42;cursor:not-allowed}
+.jmw-pill[disabled]:hover{border-color:var(--dsw-alias-border-l1,rgba(38,49,72,.12))}
 .jmw-pill.on{color:#fff;background:#4d6bfe;border-color:#4d6bfe}
 .jmw-cred-summary{font-size:12px;color:var(--dsw-alias-label-tertiary,#8a90a0)}
 .jmw-cred-summary.err{color:#d64545}
@@ -2815,6 +2836,9 @@ div:has(> [data-slot="sidebar.footer.action"]){flex-wrap:wrap}
       // sprint 分组 / 项目 tab / 状态筛选。
       const searchOpen = state.searchOpen === true;
       const searchText = typeof state.searchText === 'string' ? state.searchText : '';
+      // 整站搜索的结果不带 project（跨项目），这时按项目 tab 过滤只会把所有行都滤掉；
+      // 所以搜索生效期间项目 tab 置灰，避免点出一片「没有找到匹配的 issue」。
+      const searching = searchText.trim().length > 0;
       const searchDraft = typeof state.searchDraft === 'string' ? state.searchDraft : '';
       const openSearch = () => patch({
         searchOpen: true,
@@ -3262,12 +3286,14 @@ div:has(> [data-slot="sidebar.footer.action"]){flex-wrap:wrap}
                 : (linkTarget
                   ? t('wsLinked', { projects: linked !== tab.key ? `${linked} (${tab.key})` : tab.key })
                   : (linked !== tab.key ? tab.key : undefined));
+              const off = searching && tab.key !== 'ALL';
               return h('button', {
                 key: tab.key,
                 type: 'button',
                 className: `jmw-pill${tab.key === project ? ' on' : ''}${linkTarget && tab.key !== 'ALL' ? ' target' : ''}`,
                 'aria-pressed': tab.key === project ? 'true' : 'false',
-                title: tip,
+                disabled: off,
+                title: off ? t('searchTabDisabled') : tip,
                 // 切项目 tab：数据已经全在手里，不需要重新查询，也没有「分批画」的状态要重置；
                 // 滚动位置由 Panel 里的一个 effect 统一拉回顶部（换 tab / 换筛选都会）。
                 // 正在等挑项目时，点项目 tab = 把该项目挂到那个工作区（选中态也一起切过去）。
