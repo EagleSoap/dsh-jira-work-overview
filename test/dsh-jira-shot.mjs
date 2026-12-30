@@ -1032,28 +1032,6 @@ for (const lang of LANGS) {
     shot(`panel-search${suffix}`, panelHtml('panel-search', panel), PANEL_W, PANEL_H);
   }
 
-  /* --- 5) 按 epic 分组：跨项目组 + 组头的「N 个项目」，另有「计划」标成 on 的两行 --- */
-  if (WANTED('panel-epic')) {
-    currentEntries = {};
-    transport.watchState.payload = CLEAN_WATCH;
-    await openPanel(lang, { plans: { 'APP-412': 'sess-stage', 'APP-377': 'sess-stage' } });
-    let panel = renderPanel();
-    // 按面板语言找那一颗切换按钮（按钮文字就是字典里的 groupByEpic）。
-    const epicLabel = lang === 'zh' ? '按 epic' : 'By epic';
-    const epicBtn = collect(panel, (node) => text(node).trim() === epicLabel && node.type === 'button')[0];
-    if (!epicBtn) throw new Error('找不到「按 epic」切换按钮');
-    epicBtn.props.onClick();
-    await settle(60);
-    panel = renderPanel();
-    if (!text(panel).includes(COPY[lang].epics['OPS-60'])) throw new Error('按 epic 分组后没看到 epic 组');
-    // 三个组头都要在画面里（APP-300 / OPS-60 / 无 epic 各一组）。
-    const heads = collect(panel, (node) => String(node.props.className ?? '') === 'jmw-grouphead');
-    if (heads.length !== 3) throw new Error(`按 epic 应该只有 3 个组头，实际 ${heads.length}`);
-    measureRows('panel-epic', panel, PANEL_W, PANEL_H);
-    panel = renderPanel();
-    shot(`panel-epic${suffix}`, panelHtml('panel-epic', panel), PANEL_W, PANEL_H);
-  }
-
   /* --- 6) 任务行的「计划」/「×」：整张列表按真实尺寸排好，只裁上方看得到的那几行 --- */
   if (WANTED('panel-plan')) {
     transport.watchState.payload = CLEAN_WATCH;

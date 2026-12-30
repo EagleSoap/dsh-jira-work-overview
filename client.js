@@ -157,11 +157,7 @@ window.__ModuleLoader__.load({
         allDone: '{total} 项全部完成',
         totalItems: '共 {total} 项',
         noSprint: '无迭代',
-        // 分组维度（tab 行右侧的分段控件）与 epic 关联行
-        groupBySprint: '按迭代',
-        groupByEpic: '按 epic',
-        epicNone: '无 epic',
-        epicProjects: '{count} 个项目',
+        // epic / 父任务关联行
         relParent: '父任务 {key}',
         relEpic: 'epic {key}',
         relOpen: '在 Jira 打开 {key}',
@@ -401,11 +397,7 @@ window.__ModuleLoader__.load({
         allDone: '{total} done',
         totalItems: '{total} items',
         noSprint: 'No sprint',
-        // Grouping dimension (segmented control at the right of the tab row) and the epic relation line
-        groupBySprint: 'By sprint',
-        groupByEpic: 'By epic',
-        epicNone: 'No epic',
-        epicProjects: '{count} projects',
+        // epic / parent relation line
         relParent: 'parent {key}',
         relEpic: 'epic {key}',
         relOpen: 'Open {key} in Jira',
@@ -661,10 +653,6 @@ window.__ModuleLoader__.load({
       autoPickedOnce: false,
       // 用户在工作区右键菜单点了「关联 Jira 项目…」之后，正在等用户挑项目的那个工作区 id（空 = 不在挑）。
       linkTarget: '',
-      // 分组维度：'sprint'（默认，按迭代）| 'epic'（按 epic 从属关系）。
-      // epic 是「项目 / 任务」之外的另一条关联线：一个 epic 下的任务可以横跨多个项目与多个迭代，
-      // 这正是面板要的「非线性关联」。两种视图共用同一套折叠 / 虚拟列表 / 计数逻辑。
-      groupMode: 'sprint',
       // 计划对话：正在给哪条任务建计划（按钮禁用）、一次性失败提示、宿主给的 plan 模式提示词（可空）
       // （侧栏配置页的宿主配置视图里那份，见 fetchPlanPolicy）。
       planBusy: '',
@@ -690,12 +678,9 @@ window.__ModuleLoader__.load({
       return value;
     }
 
-    /**
-     * 折叠状态的键：`<模式>:<范围>:<组键>`。**模式必须进键**——sprint 与 epic 两种视图里
-     * 完全可能存在同一个组键（比如 'none'），共用一条折叠状态会让两边互相串。
-     */
-    function collapsedKey(scope, group, mode = snapshot.groupMode === 'epic' ? 'epic' : 'sprint') {
-      return `${mode}:${scope}:${group.key}`;
+    /** 折叠状态的键：`<范围>:<组键>`（只按迭代分组）。 */
+    function collapsedKey(scope, group) {
+      return `${scope}:${group.key}`;
     }
 
     function groupCollapsed(scope, group) {
@@ -1763,53 +1748,19 @@ window.__ModuleLoader__.load({
     }
 
     /**
-     * 按 epic 从属关系就地分组（host 的 `epics` 只按「全部项目」算过，切到单个项目时用这份重算）。
-     * 与 host 的 groupByEpic 保持同形：keys + counts + projects（跨几个项目）。
-     * 「无 epic」永远垫底；有 epic 的组按 epic 键升序，同一 epic 的条目仍按列表原本的顺序。
+     * 把可见条目拍成组（按迭代）：host 给的 sprints（看全部时）或就地重算。
+     * 组形状：key / id / name / items / counts，下游折叠与虚拟列表共用。
      */
-    function epicGroups(items) {
-      const byEpic = new Map();
-      for (const item of items) {
-        const key = String(item.epicKey ?? '').trim();
-        const id = key || 'none';
-        if (!byEpic.has(id)) {
-          byEpic.set(id, {
-            id: key || null,
-            name: key ? (String(item.epicSummary ?? '').trim() || key) : t('epicNone'),
-            projects: [],
-            keys: [],
-          });
-        }
-        const group = byEpic.get(id);
-        group.keys.push(item.key);
-        const project = item.project || String(item.key ?? '').split('-')[0];
-        if (project && !group.projects.includes(project)) group.projects.push(project);
-      }
-      return [...byEpic.values()]
-        .map((group) => ({ ...group, projects: group.projects.sort() }))
-        .sort((left, right) => {
-          if ((left.id === null) !== (right.id === null)) return left.id === null ? 1 : -1;
-          return left.id === null ? 0 : String(left.id).localeCompare(String(right.id));
-        });
-    }
-
-    /**
-     * 把可见条目拍成组。`mode` 是分组维度：
-     * - `sprint`（默认）：host 给的 sprints（看全部时）或就地重算；
-     * - `epic`：按 Epic Link 从属关系，组头带 projects（跨 N 个项目）。
-     * 两种模式的组形状一致（key / id / name / items / counts），下游折叠与虚拟列表不用分叉。
-     */
-    function buildGroups(data, project, mode = 'sprint') {
+    function buildGroups(data, project) {
       if (!data || !Array.isArray(data.items)) return [];
       const wanted = !project || project === 'ALL' ? '' : project;
       const visible = projectItems(data, project);
       const byKey = new Map(visible.map((item) => [item.key, item]));
-      // host 给的 sprints / epics 是按「全部项目」算的，切到单个项目时成员表会对不上，
+      // host 给的 sprints 是按「全部项目」算的，切到单个项目时成员表会对不上，
       // 所以只在看「全部」时复用 host 的，否则就地从可见条目重算（字段都在 item 上）。
-      const fallbackName = mode === 'epic' ? t('epicNone') : t('noSprint');
-      const raw = !wanted && Array.isArray(data[mode === 'epic' ? 'epics' : 'sprints']) && data[mode === 'epic' ? 'epics' : 'sprints'].length > 0
-        ? data[mode === 'epic' ? 'epics' : 'sprints']
-        : (mode === 'epic' ? epicGroups(visible) : fallbackGroups(visible));
+      const raw = !wanted && Array.isArray(data.sprints) && data.sprints.length > 0
+        ? data.sprints
+        : fallbackGroups(visible);
       return raw
         .map((group) => {
           const items = (group.keys ?? []).map((key) => byKey.get(key)).filter(Boolean);
@@ -1822,13 +1773,11 @@ window.__ModuleLoader__.load({
           return {
             key: group.id === null || group.id === undefined ? 'none' : String(group.id),
             id: group.id ?? null,
-            name: group.name || fallbackName,
+            name: group.name || t('noSprint'),
             state: group.state || '',
             start: group.start || '',
             end: group.end || '',
             active: Boolean(group.active) || group.state === 'active',
-            // 只有 epic 组有：这组涉及的项目键（组头据此标「跨 N 个项目」）。
-            projects: Array.isArray(group.projects) ? group.projects : [],
             items,
             counts,
           };
@@ -1916,8 +1865,8 @@ window.__ModuleLoader__.load({
   background:transparent;border:0;border-radius:6px;cursor:pointer}
 .jmw-linkbtn:hover{color:var(--dsw-alias-label-primary,#1b1d22);background:var(--dsw-alias-interactive-bg-hover,rgba(38,49,72,.06))}
 /* 项目切换：横向滚动的 tab 条 + 左右箭头（项目多了也能翻） */
-/* 项目 tab 行：默认一行（滚动按钮 + tab 条 + 分组 / 筛选 / 折叠全部）。只有 tab 条真的放不下时，
-   后面那组控件才折到下一行——分组 / 筛选自己先收缩（min-width:0 + 换行），不把 tab 挤没。 */
+/* 项目 tab 行：默认一行（滚动按钮 + tab 条 + 筛选 / 折叠全部）。只有 tab 条真的放不下时，
+   后面那组控件才折到下一行；筛选先收缩（min-width:0 + 换行），不把 tab 挤没。 */
 .jmw-projects{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:0 18px 10px}
 .jmw-scrollbtn{flex:none;width:24px;height:24px;display:inline-flex;align-items:center;justify-content:center;padding:0;
   font:inherit;font-size:14px;line-height:1;cursor:pointer;border-radius:var(--dsw-radius-sm,8px);
@@ -1936,9 +1885,6 @@ window.__ModuleLoader__.load({
   border:1px solid transparent}
 .jmw-pill:hover{border-color:var(--dsw-alias-border-l2,rgba(38,49,72,.18))}
 .jmw-pill.on{color:#ffffff;background:#4d6bfe;border-color:#4d6bfe}
-/* 分组维度（按迭代 / 按 epic）：段控，样式跟筛选按钮同一套，只多一条竖线分隔 */
-.jmw-groupmode{flex:0 1 auto;min-width:0;display:inline-flex;flex-wrap:wrap;align-items:center;gap:2px}
-.jmw-groupmode .jmw-filterbtn{border-radius:999px}
 /* 从属关系行（epic / 父任务）：一行小字，带前缀箭头，点一下跳到那条任务 */
 .jmw-rel{display:flex;align-items:center;gap:5px;width:100%;min-width:0;margin-top:2px;padding:0 18px 2px 44px;
   font:inherit;font-size:11px;line-height:16px;text-align:left;color:var(--dsw-alias-label-tertiary,#8a8f99);
@@ -1950,9 +1896,6 @@ window.__ModuleLoader__.load({
 .jmw-rel:hover .jmw-rellabel{color:inherit}
 .jmw-relsummary{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;opacity:.85}
 .jmw-rel.epic .jmw-rellabel{color:var(--dsw-alias-brand-primary,#4d6bfe);opacity:.9}
-/* epic 组头右侧的「跨 N 个项目」标记 */
-.jmw-epicprojects{flex:none;font-size:10.5px;line-height:16px;padding:0 6px;border-radius:999px;
-  color:var(--dsw-alias-label-tertiary,#8a8f99);background:var(--dsw-alias-interactive-bg-hover,rgba(38,49,72,.06))}
 .jmw-body{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:6px 0 8px;
   --dsh-scrollbar-thumb:var(--dsw-alias-scrollbar-bg-l2,rgba(0,0,0,.18));
   --dsh-scrollbar-thumb-hover:var(--dsw-alias-scrollbar-bg-hover-l2,rgba(0,0,0,.3));scrollbar-width:thin}
@@ -2032,7 +1975,7 @@ window.__ModuleLoader__.load({
   box-shadow:0 6px 18px rgba(0,0,0,.12)}
 .jmw-menu-head{display:flex;align-items:center;gap:8px;margin-bottom:6px;font-size:11px;
   color:var(--dsw-alias-label-tertiary,#8a8f99)}
-.jmw-menu-head .jmw-linkbtn{margin-left:auto}
+.jmw-menu-head .jmw-linkbtn{margin-left:auto;margin-right:0}
 .jmw-menu-chips{display:flex;flex-wrap:wrap;gap:6px}
 .jmw-menu-note{font-size:11px;color:var(--dsw-alias-label-tertiary,#8a8f99)}
 .jmw-menu-note.err{color:var(--dsw-alias-state-error-primary,#d64545)}
@@ -2046,6 +1989,15 @@ window.__ModuleLoader__.load({
 .jmw-chip.pick:disabled{opacity:.55;cursor:default}
 .jmw-chip.pick.cur{color:var(--dsw-alias-state-success-primary,#1f8f4e);border-color:currentColor;opacity:1}
 .jmw-chip.pick.done:not(.cur){color:var(--dsw-alias-label-tertiary,#8a8f99)}
+/* 状态筛选菜单：等宽网格、左名右勾，长状态名省略号截断（title 带全名）；「全部状态」独占一整行置顶。 */
+.jmw-menu.filter .jmw-menu-chips{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:6px}
+.jmw-menu.filter .jmw-chip.pick{display:flex;align-items:center;justify-content:space-between;gap:6px;min-width:0;width:100%;
+  padding:5px 9px;font-size:11.5px;line-height:16px;border-radius:8px;text-align:left}
+.jmw-menu.filter .jmw-chip.pick.all{grid-column:1/-1}
+.jmw-menu.filter .jmw-chip.pick.cur{opacity:1;font-weight:600;color:var(--dsw-alias-label-primary,#1b1d22);
+  border-color:var(--dsw-alias-brand-primary,#4d6bfe);background:var(--dsw-alias-state-info-bg,rgba(77,107,254,.09))}
+.jmw-chipname{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.jmw-chipmark{flex:none;font-weight:700;color:var(--dsw-alias-brand-primary,#4d6bfe)}
 .jmw-flash{margin:0 18px 10px;padding:8px 12px;font-size:12px;border-radius:var(--dsw-radius-sm,8px);
   color:var(--dsw-alias-state-success-primary,#1f8f4e);
   background:color-mix(in srgb,var(--dsw-alias-state-success-primary,#1f8f4e) 10%,transparent);
@@ -2475,36 +2427,33 @@ div:has(> [data-slot="sidebar.footer.action"]){flex-wrap:wrap}
     function renderFilterMenu() {
       const current = typeof snapshot.status === 'string' ? snapshot.status : '';
       const options = Array.isArray(snapshot.data?.statusOptions) ? snapshot.data.statusOptions : [];
-      const chips = [
-        h('button', {
-          key: '__all__',
+      // 每个选项 = 左标签（省略号截断，title 有全名）+ 右勾选标记；排成等宽网格（见 CSS .jmw-menu.filter），
+      // 「全部状态」占一整行置顶。以前是长短不一的胶囊 flex 换行，看起来杂乱。
+      const chip = (name, { all = false, done = false } = {}) => {
+        const on = all ? current === '' : name === current;
+        return h('button', {
+          key: all ? '__all__' : name,
           type: 'button',
-          className: `jmw-chip pick${current === '' ? ' cur' : ''}`,
-          disabled: current === '',
-          title: t('filterAll'),
+          className: `jmw-chip pick${all ? ' all' : ''}${on ? ' cur' : ''}${done ? ' done' : ''}`,
+          disabled: on,
+          title: name,
           onClick: (event) => {
             event?.preventDefault?.();
-            selectStatusFilter('');
+            selectStatusFilter(all ? '' : name);
           },
-        }, `${t('filterAll')}${current === '' ? ' ✓' : ''}`),
+        }, [
+          h('span', { key: 'name', className: 'jmw-chipname' }, name),
+          on ? h('span', { key: 'mark', className: 'jmw-chipmark', 'aria-hidden': 'true' }, '✓') : null,
+        ]);
+      };
+      const chips = [
+        chip(t('filterAll'), { all: true }),
         ...options.map((row) => {
           const name = String(row?.name ?? '');
-          if (!name) return null;
-          const on = name === current;
-          return h('button', {
-            key: name,
-            type: 'button',
-            className: `jmw-chip pick${on ? ' cur' : ''}${row?.category === 'done' ? ' done' : ''}`,
-            disabled: on,
-            title: name,
-            onClick: (event) => {
-              event?.preventDefault?.();
-              selectStatusFilter(name);
-            },
-          }, `${name}${on ? ' ✓' : ''}`);
+          return name ? chip(name, { done: row?.category === 'done' }) : null;
         }).filter(Boolean),
       ];
-      return h('div', { key: 'filter', className: 'jmw-menu' }, [
+      return h('div', { key: 'filter', className: 'jmw-menu filter' }, [
         h('div', { key: 'head', className: 'jmw-menu-head' }, [
           h('span', { key: 'title' }, t('filterTitle')),
           h('button', {
@@ -2517,7 +2466,7 @@ div:has(> [data-slot="sidebar.footer.action"]){flex-wrap:wrap}
             },
           }, t('statusCancel')),
         ]),
-        h('div', { key: 'chips', className: 'jmw-menu-chips' }, chips.length ? chips : [h('span', { key: 'empty', className: 'jmw-menu-note' }, t('empty'))]),
+        h('div', { key: 'chips', className: 'jmw-menu-chips' }, chips),
       ]);
     }
 
@@ -2949,9 +2898,8 @@ div:has(> [data-slot="sidebar.footer.action"]){flex-wrap:wrap}
       const tabs = projectTabs(state.data);
       // 选中的项目在新结果里没了（例如那批 issue 做完了）就自动回到「全部」。
       const project = tabs.some((tab) => tab.key === state.project) ? state.project : 'ALL';
-      // 分组维度：sprint（默认）| epic（按 epic 从属关系）。两者共用折叠 / 虚拟列表 / 计数。
-      const groupMode = state.groupMode === 'epic' ? 'epic' : 'sprint';
-      const groups = buildGroups(state.data, project, groupMode);
+      // 按迭代分组（2026-12-30 按用户要求移除了按 epic 分组切换）。
+      const groups = buildGroups(state.data, project);
       // 当前实际加载到的行数（用于「已加载 N 条 / 加载更多」）。
       const loadedCount = projectItems(state.data, project).length;
       // 「共 N 项」= approximate-count 拿到的准确总数（不是当前页条数）；拿不到就不显示
@@ -2999,7 +2947,7 @@ div:has(> [data-slot="sidebar.footer.action"]){flex-wrap:wrap}
 
       // 换项目 tab / 换状态筛选 / 换搜索词 / 刷新出新数据：滚动位置回到顶部（比较自然）。
       // 折叠只是重算条目，不动滚动位置，所以不放进 deps。
-      const scrollResetKey = `${groupMode}|${project}|${statusFilter}|${searchText}|${state.data?.generatedAt ?? ''}`;
+      const scrollResetKey = `${project}|${statusFilter}|${searchText}|${state.data?.generatedAt ?? ''}`;
       React.useEffect(() => {
         const element = bodyRef.current;
         if (!element) return; // 迷你 React / 还没挂载：没有可滚动元素
@@ -3132,10 +3080,6 @@ div:has(> [data-slot="sidebar.footer.action"]){flex-wrap:wrap}
             }, [
               h(Chevron, { key: 'chev', open: !entry.collapsed }),
               h('span', { key: 'name', className: 'jmw-sprint' }, entry.group.name),
-              // epic 视图专有：这组横跨几个项目（跨项目才是「非线性关联」最值得看的一眼）。
-              entry.group.projects?.length > 1
-                ? h('span', { key: 'projects', className: 'jmw-epicprojects' }, t('epicProjects', { count: entry.group.projects.length }))
-                : null,
               h('span', { key: 'count', className: 'jmw-count' }, groupSummary(entry.group)),
             ]),
             groupMetaLine(entry.group),
@@ -3297,23 +3241,6 @@ div:has(> [data-slot="sidebar.footer.action"]){flex-wrap:wrap}
                 onClick: () => stripRef.current?.scrollBy?.({ left: 180, behavior: 'smooth' }),
               }, '›')
               : null,
-            // 分组维度：按迭代（默认）/ 按 epic。放在筛选左边，选中态与筛选按钮同一套样式。
-            h('span', { key: 'groupmode', className: 'jmw-groupmode', role: 'group', 'aria-label': t('groupByEpic') }, [
-              h('button', {
-                key: 'sprint',
-                type: 'button',
-                className: `jmw-filterbtn${groupMode === 'sprint' ? ' set' : ''}`,
-                'aria-pressed': groupMode === 'sprint' ? 'true' : 'false',
-                onClick: () => patch({ groupMode: 'sprint' }),
-              }, t('groupBySprint')),
-              h('button', {
-                key: 'epic',
-                type: 'button',
-                className: `jmw-filterbtn${groupMode === 'epic' ? ' set' : ''}`,
-                'aria-pressed': groupMode === 'epic' ? 'true' : 'false',
-                onClick: () => patch({ groupMode: 'epic' }),
-              }, t('groupByEpic')),
-            ]),
             // 单选状态筛选：平时显示「筛选」，选了某个状态后显示状态名（保持一致）。
             h('button', {
               key: 'filter',

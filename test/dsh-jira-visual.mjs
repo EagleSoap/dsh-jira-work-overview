@@ -613,8 +613,7 @@ allPill.props.onClick();
 panel = renderPanel();
 
 /* ---------------- B：tab 行右侧的状态筛选（单选，默认全部） ---------------- */
-// 状态筛选按钮：分组维度（按迭代 / 按 epic）也是 .jmw-filterbtn，所以按「带 ▾」的文案取，
-// 不能只取第一个——第一个现在是「按迭代」。
+// 状态筛选按钮：筛选按钮带「▾」，现在行内只有这一个 .jmw-filterbtn（分组切换按钮已移除）。
 const filterBtn = () => collect(panel, (row) => row.type === 'button' && String(row.props.className ?? '').split(' ')[0] === 'jmw-filterbtn')[0];
 const statusFilterBtn = () => collect(panel, (row) => row.type === 'button' && String(row.props.className ?? '').split(' ')[0] === 'jmw-filterbtn' && String(text(row) ?? '').includes('▾'))[0];
 console.log('\nB tab 行右侧有筛选按钮:', Boolean(statusFilterBtn()), '| 文案:', JSON.stringify(text(statusFilterBtn()).trim()));
@@ -622,6 +621,11 @@ statusFilterBtn().props.onClick();
 panel = renderPanel();
 console.log('B 打开筛选菜单 chips:', JSON.stringify(menuChips(panel).map((chip) => text(chip).trim())));
 console.log('B 菜单结构 .jmw-menu / .jmw-menu-chips:', byClass(panel, 'jmw-menu').length, '/', collect(panel, (row) => String(row.props.className ?? '') === 'jmw-menu-chips').length);
+check(
+  menuChips(panel).every((chip) => collect(chip, (row) => String(row.props?.className ?? '') === 'jmw-chipname').length === 1),
+  'B 筛选菜单每个选项带名称段（长名字可省略号截断）',
+  JSON.stringify(menuChips(panel).map((chip) => text(chip).trim())),
+);
 const qaChip = menuChips(panel).find((chip) => text(chip).trim().startsWith('IN QA'));
 qaChip.props.onClick({ preventDefault() {} });
 await settle();
@@ -713,6 +717,12 @@ console.log('状态徽标按钮数:', statusButtons(panel).length, '| 页脚:', 
    会让整屏闪一下（用户报的「滚动列表时屏幕闪烁」）。遮罩本身只压暗、不模糊。
    注释里会提到这个词，所以先把 CSS 注释剥掉再查声明。 */
 const css = styleTags.map((tag) => tag.textContent ?? '').join('\n');
+check(
+  /\.jmw-menu\.filter \.jmw-menu-chips\{[^}]*display:grid/.test(css)
+  && /\.jmw-menu\.filter \.jmw-menu-chips\{[^}]*grid-template-columns:repeat\(auto-fill,minmax\(104px,1fr\)\)/.test(css)
+  && /\.jmw-menu\.filter \.jmw-chip\.pick\.all\{grid-column:1\/-1\}/.test(css),
+  'B 筛选菜单选项排成等宽网格、「全部状态」独占一行',
+);
 const cssBody = css.replace(/\/\*[\s\S]*?\*\//g, '');
 // 模糊只能出现在搜索框上、而且只能用 DSH 菜单的 token；整屏遮罩依旧一律禁止
 //（整窗 backdrop-filter 在 macOS + Electron 滚动重绘时会让整屏闪 —— 0.13.3 的回归）。
@@ -1224,8 +1234,8 @@ console.log('\nF 兜底（拿不到 @tanstack/react-virtual）：warn 次数 =',
 
 /* ---------------- L：从属关系（epic / 父任务）----------------
    「非线性关联」：epic 横跨两个项目 + 一个子任务带父任务 + 一个什么都没挂的普通任务。
-   验证 ① 关联行按 epic 优先；② 组头标「跨 N 个项目」；③ 切到「按 epic」后分组按 epic 重排；
-   ④ 点了不在列表里的关联键会新开窗口（不会静默什么都不做）。 */
+   验证 ① 关联行按 epic 优先；② 分组切换按钮（按迭代 / 按 epic）已移除、只保留筛选；
+   ③ 点了不在列表里的关联键会新开窗口（不会静默什么都不做）；④ 全部项目下仍按迭代分组。 */
 const REL_ITEMS = [
   { ...mkItem('APP-R1', 'High', S30), summary: 'R1 在 epic 里', project: 'APP', epicKey: 'APP-100', epicSummary: '跨项目 epic' },
   { ...mkItem('APP-R2', 'Low', null, 'IN QA', 'indeterminate'), summary: 'R2 是别人的子任务', project: 'APP', parentKey: 'APP-200', parentSummary: '父任务标题' },
@@ -1255,10 +1265,14 @@ menuChips(panel).find((chip) => text(chip).trim().startsWith('全部状态')).pr
 await settle();
 panel = renderPanel();
 
+const filterBtnCount = () => collect(panel, (row) => row.type === 'button'
+  && String(row.props.className ?? '').split(' ')[0] === 'jmw-filterbtn').length;
 const groupModeButtons = () => collect(panel, (row) => row.type === 'button'
   && ['按迭代', '按 epic'].includes(String(text(row) ?? '').trim()));
-console.log('\nL 分组维度按钮:', JSON.stringify(groupModeButtons().map((btn) => text(btn).trim())));
-check(groupModeButtons().length === 2, 'L 有「按迭代 / 按 epic」两个分组维度', JSON.stringify(groupModeButtons().map((btn) => text(btn).trim())));
+console.log('\nL 分组切换按钮（应已移除）:', JSON.stringify(groupModeButtons().map((btn) => text(btn).trim())));
+check(groupModeButtons().length === 0, 'L 已移除「按迭代 / 按 epic」分组切换按钮', JSON.stringify(groupModeButtons().map((btn) => text(btn).trim())));
+console.log('L 行内 .jmw-filterbtn 数量:', filterBtnCount(), '（期望 1 = 只有筛选）');
+check(filterBtnCount() === 1 && Boolean(statusFilterBtn()), 'L tab 行只保留筛选按钮', String(filterBtnCount()));
 const relLines = () => collect(panel, (row) => String(row.props.className ?? '').split(' ')[0] === 'jmw-rel')
   .map((row) => text(row).replace(/\s+/g, ' ').trim());
 console.log('L 关联行（sprint 视图）:', JSON.stringify(relLines()));
@@ -1280,29 +1294,16 @@ else delete globalThis.window;
 console.log('L 点不在列表里的父任务 → 打开的地址:', JSON.stringify(opened));
 check(opened.length === 1 && opened[0].endsWith('/browse/APP-200'), 'L 点不在列表里的关联键会打开 Jira 对应 issue', JSON.stringify(opened));
 
-// 切到「按 epic」：组头按 epic 重排，且无 epic 组垫底。
-groupModeButtons().find((btn) => text(btn).trim() === '按 epic').props.onClick();
-panel = renderPanel();
-const epicHeads = groupHeads(panel).map((head) => text(head).replace(/\s+/g, ' ').trim());
-console.log('L 切到「按 epic」后的组头:', JSON.stringify(epicHeads));
-check(epicHeads.length === 2 && epicHeads[0].includes('跨项目 epic') && epicHeads[1].includes('无 epic'),
-  'L 「按 epic」分组：有 epic 的组在前、无 epic 垫底', JSON.stringify(epicHeads));
-
-// 切成「全部项目」时，无 epic 组横跨 APP + OTH 两个项目 → 组头标「2 个项目」。
+// 切成「全部项目」：分组切换已移除，列表仍按迭代分组，3 条都在。
 const allProjects = collect(panel, (row) => row.type === 'button' && String(row.props.className ?? '').split(' ')[0] === 'jmw-pill');
 const allPillRel = allProjects.find((row) => text(row).trim() === '全部项目');
 if (allPillRel) {
   allPillRel.props.onClick();
   panel = renderPanel();
 }
-const crossBadge = collect(panel, (row) => String(row.props.className ?? '') === 'jmw-epicprojects').map((row) => text(row).trim());
-console.log('L 跨项目徽标（全部项目下）:', JSON.stringify(crossBadge));
-check(crossBadge.length >= 1 && crossBadge.every((label) => label.includes('2')), 'L 跨项目的 epic 组标出项目数', JSON.stringify(crossBadge));
-
-// 切回「按迭代」：分组维度不影响列表数据，行数不变。
-groupModeButtons().find((btn) => text(btn).trim() === '按迭代').props.onClick();
-panel = renderPanel();
-check(rows(panel).length === 3, 'L 切回「按迭代」行数不变（两种视图共用同一批数据）', String(rows(panel).length));
+const sprintHeads = groupHeads(panel).map((head) => text(head).replace(/\s+/g, ' ').trim());
+console.log('L 全部项目下的组头:', JSON.stringify(sprintHeads));
+check(rows(panel).length === 3, 'L 全部项目下按迭代分组，3 条都在', String(rows(panel).length));
 
 for (const off of effects) { try { off?.(); } catch { /* ignore */ } }
 console.log(failed === 0 ? '\n=== visual G/H/I/J/K/M 段（条目身份 / 估算 / 优先级名次 / 失败提示 / 改状态就地更新 / 搜索 / 左栏入口独占一行）：全部通过 ===' : `\n=== visual G/H/I/J/K/M 段（条目身份 / 估算 / 优先级名次 / 失败提示 / 改状态就地更新 / 搜索 / 左栏入口独占一行）：${failed} 项失败 ===`);

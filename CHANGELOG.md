@@ -8,8 +8,19 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Fixed
 
+- **`engines.dsh` 从 `^0.3.0-rc.1` 放宽为 `>=0.3.0-rc.1 <0.5.0`——DSH 0.4.0-rc.2 拒绝装载 0.16.9。**
+  DSH 的规则是 `engines.dsh` 一旦存在就**单独**决定能否加载，`^0.3.0-rc.1` 把 0.3.x 封了顶，于是 0.4.0-rc.2 报
+  `Plugin dsh-jira-work-overview@0.16.9 is incompatible with dsh 0.4.0-rc.2`。改为区间形式：下限保留预发布后缀
+  （`^0.3.0` 不认 `0.3.0-rc.1`），上限写 `<0.5.0`，下一个次版本必须先核对再放宽。0.4.0-rc.1 → rc.2 之间没有破坏
+  性变更影响本插件（逐项核对：Cordis 关联服务键 `.`→`:`——本插件用到的服务名不含点、`ctx` 生命周期的 `event`/
+  `std:event` 不受影响；`ctx.on()` 的布尔简写——本插件只用 2 参数形式；`timer` → `std:timer`——本插件刻意不用
+  timer 服务，走原生 `setTimeout` + `ctx.effect` 清理；`size transcript content` 只影响 Chat 转录内的组件，
+  侧栏面板不受影响；`ctx.agents` / `dsh-llm/types` / PTC 运行时 / Forge 分域 / Workspace Files 的 `WorkspaceLocation`
+  ——本插件均未使用）。重装后 0.4.0-rc.2 上 `fiberPhase: active`，离线套件 20/20，真站点实调 `jira_my_work`
+  （5 条）与 `jira_issue`（worklog / changelog 子资源）正常。`test/dsh-jira-release.mjs` 的断言从「裸范围」改成
+  「必须上下限都写」，防止再退化成单侧范围；两个 README 的「环境要求」同步。
 - **窄侧栏下面板只露出一个项目 tab，后面的项目看起来「没被识别出来」。** 项目 tab 条放在标题下一行，与左右滚动按钮、
-  「按迭代 / 按 epic」「筛选」「展开 / 折叠全部」共用一行，且用 `flex:1` 去抢剩余宽度——侧栏一窄，靠后的项目 tab
+  「筛选」「展开 / 折叠全部」共用一行，且用 `flex:1` 去抢剩余宽度——侧栏一窄，靠后的项目 tab
   就被滚出视野，只剩第一个项目加一个 `›`。现在 tab 条 `flex:1 1 12em` + `min-width:8em` + `flex-wrap:wrap`：
   行内其余控件先各自收缩、内部换行，tab 条本身也换行，任何宽度下所有项目都直接看得见，而不是要靠滚动按钮翻。
   数据侧本来就正确（面板首次拉取是 `--limit=0` 全量，tab 由结果里出现的项目键生成）。
@@ -29,9 +40,20 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Changed
 
+- **状态筛选菜单改成等宽网格。** 以前状态选项是长短不一的胶囊按钮直接 `flex-wrap` 换行，行尾参差、状态一多看着很乱；
+  现在选项排成等宽网格（`repeat(auto-fill,minmax(104px,1fr))`，窄面板自动减列），长状态名用省略号截断并保留 `title`
+  全名，选中项左侧名称加粗、右侧打勾；「全部状态」独占一整行置顶；标题行「取消」靠右。菜单底色 / 边框沿用原样式。
+  对应视觉断言在 `test/dsh-jira-visual.mjs`。
 - **`jira_my_work` 头部在结果被截断时给准确总数。** 以前头部只报「这次取到的条数」（`limit` 10 条时看起来像全部），
   现在被 `limit` / 安全上限截断时补一次 `approximate-count`，头部改成「共 14 条（本次 10 条）」；**没截断时一次都不
   多打**（`issues.length` 就是总数，白打一次 count 只多一个 RTT）。
+
+### Removed
+
+- **移除「按迭代 / 按 epic」两个分组切换按钮**（用户 2026-12-30 要求：只保留筛选设置）。列表固定按迭代分组，项目 tab 行
+  只剩筛选按钮与「折叠 / 展开全部」；客户端里随之不再使用的 epic 分组代码 / 字典项 / 组头的「跨 N 个项目」标记一并
+  删除（epic 关联行 `↳ epic APP-123` 与宿主载荷里的 `epics` 保留，`test/dsh-jira-epic.mjs` 继续覆盖 host 侧
+  `groupByEpic`），README 中「可切换成按 epic」与 `docs/images/panel-*.png` 两张 epic 截图同步移除。
 
 ## [0.16.9] - 2026-12-14
 

@@ -12,15 +12,13 @@ Show **your** Jira work items — with their real workflow status — inside [De
 
 ## What it does
 
-- **Panel** — one row per issue, grouped by sprint (collapsible, or re-grouped **by epic**), with project tabs, a single-select **status filter**, an accurate total, a virtualized list, and each row's place in Jira's hierarchy (`↳ epic APP-123` / `↳ parent`). Rows are coloured by **Jira's own priority order** (`GET /rest/api/3/priority`, falling back to the names `Highest` / `High`).
+- **Panel** — one row per issue, grouped by sprint (collapsible), with project tabs, a single-select **status filter**, an accurate total, a virtualized list, and each row's place in Jira's hierarchy (`↳ epic APP-123` / `↳ parent`). Rows are coloured by **Jira's own priority order** (`GET /rest/api/3/priority`, falling back to the names `Highest` / `High`).
 - **Change status in place** — a row's status chip opens the issue's workflow transitions; only that row and the counts update, the list is not re-fetched.
 - **Search all of Jira** — the header magnifier runs Jira's own `text ~ "…"` over summary / description / comments and reuses the same grouping, tabs, filter and total; an issue key or a pasted `/browse/APP-123` link jumps straight to that issue.
 - **`☰ Plan`** — creates a plan-mode conversation for the issue and asks for **only the list of changes it intends to make**; nothing runs before you agree. One issue maps to one session, `×` archives it.
 - **Live watch** — the host polls "assigned to me and not done"; new assignments and status changes raise a desktop notification, an unread badge and a "what changed" banner. A change **you** made stays silent.
 - **Agent tools** — `jira_my_work`, `jira_issue`, `jira_transition` (preview unless `apply: true`).
 - **Configurable and bilingual** — fetch size, watch switch and interval, notifications, UI language (zh / en, follows the DSH setting), and one-click access to `cordis.patch.yml`. No build step.
-
-<img src="docs/images/panel-epic.png" width="1040" alt="The same list grouped by epic, one group spanning two projects">
 
 ## Requirements
 
