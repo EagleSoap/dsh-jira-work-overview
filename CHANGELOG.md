@@ -8,6 +8,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Fixed
 
+- **窄侧栏下面板只露出一个项目 tab，后面的项目看起来「没被识别出来」。** 项目 tab 条放在标题下一行，与左右滚动按钮、
+  「按迭代 / 按 epic」「筛选」「展开 / 折叠全部」共用一行，且用 `flex:1` 去抢剩余宽度——侧栏一窄，OPC 这类靠后的 tab
+  就被滚出视野，只剩一个 FTU 加一个 `›`。现在 tab 条 `flex:1 1 100%` + `flex-wrap:wrap` **独占一整行并自动换行**，
+  分组 / 筛选控件折到下一行，任何宽度下所有项目都看得全；数据侧本来就正确（面板首次拉取是 `--limit=0` 全量，
+  tab 由结果里出现的项目键生成）。`test/dsh-jira-visual.mjs` 新增断言钉住这两条 CSS，防止回归。
+
 - **`engines.dsh` 从 `^0.3.0-rc.1` 放宽为 `>=0.3.0-rc.1 <0.5.0`——DSH 0.4.0-rc.2 拒绝装载 0.16.9。**
   DSH 的规则是 `engines.dsh` 一旦存在就**单独**决定能否加载，`^0.3.0-rc.1` 把 0.3.x 封了顶，于是 0.4.0-rc.2 报
   `Plugin dsh-jira-work-overview@0.16.9 is incompatible with dsh 0.4.0-rc.2`。改为区间形式：下限保留预发布后缀

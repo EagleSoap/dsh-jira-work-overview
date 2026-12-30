@@ -1916,14 +1916,16 @@ window.__ModuleLoader__.load({
   background:transparent;border:0;border-radius:6px;cursor:pointer}
 .jmw-linkbtn:hover{color:var(--dsw-alias-label-primary,#1b1d22);background:var(--dsw-alias-interactive-bg-hover,rgba(38,49,72,.06))}
 /* 项目切换：横向滚动的 tab 条 + 左右箭头（项目多了也能翻） */
-.jmw-projects{display:flex;align-items:center;gap:6px;padding:0 18px 10px}
+.jmw-projects{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:0 18px 10px}
 .jmw-scrollbtn{flex:none;width:24px;height:24px;display:inline-flex;align-items:center;justify-content:center;padding:0;
   font:inherit;font-size:14px;line-height:1;cursor:pointer;border-radius:var(--dsw-radius-sm,8px);
   color:var(--dsw-alias-label-secondary,#5c6270);background:transparent;
   border:1px solid var(--dsw-alias-border-l1,rgba(38,49,72,.1))}
 .jmw-scrollbtn:hover:not(:disabled){background:var(--dsw-alias-interactive-bg-hover,rgba(38,49,72,.06))}
 .jmw-scrollbtn:disabled{opacity:.4;cursor:default}
-.jmw-projectstrip{flex:1;min-width:0;display:flex;gap:6px;overflow-x:auto;scroll-behavior:smooth;padding:2px 0;scrollbar-width:thin}
+/* 项目 tab 条：独占整行（flex-basis:100%），左/右滚动按钮与筛选控件折到第二行——
+   侧栏很窄时原来按剩余宽度收缩，OPC 这类靠后的 tab 只露一半，看起来像「没识别出来」。 */
+.jmw-projectstrip{flex:1 1 100%;min-width:0;display:flex;flex-wrap:wrap;gap:6px;padding:2px 0}
 .jmw-projectstrip::-webkit-scrollbar{height:5px}
 .jmw-projectstrip::-webkit-scrollbar-thumb{background:var(--dsw-alias-scrollbar-bg-l2,rgba(0,0,0,.18));border-radius:3px}
 .jmw-pill{flex:none;display:inline-flex;align-items:center;gap:5px;padding:3px 10px;font:inherit;font-size:11.5px;
@@ -2174,7 +2176,7 @@ div:has(> [data-slot="sidebar.footer.action"]){flex-wrap:wrap}
   color:var(--dsw-alias-label-secondary,#5c6270);background:transparent;
   border:1px solid var(--dsw-alias-border-l1,rgba(38,49,72,.1))}
 .jmw-scrollbtn:hover{background:var(--dsw-alias-interactive-bg-hover,rgba(38,49,72,.06))}
-.jmw-projectstrip{flex:1;min-width:0;display:flex;align-items:center;gap:6px;overflow-x:auto;padding:2px 0;
+.jmw-projectstrip{flex:1 1 100%;min-width:0;display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:2px 0;
   scroll-behavior:smooth;scrollbar-width:thin}
 .jmw-projectstrip::-webkit-scrollbar{height:5px}
 .jmw-projectstrip::-webkit-scrollbar-thumb{background:var(--dsw-alias-scrollbar-bg-l2,rgba(0,0,0,.18));border-radius:3px}

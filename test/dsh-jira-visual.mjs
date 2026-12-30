@@ -1123,6 +1123,12 @@ check(
   && /\.jmw-searchexpand\.open \.jmw-searchbox\{[^}]*opacity\s+\.08s\s+ease/.test(css),
   'K 收起时先缩宽再淡出（不是瞬间消失）',
 );
+// 项目 tab 条必须**独占一整行**并可换行：侧栏很窄时原来它按剩余宽度收缩（flex:1），
+// 后面的项目 tab 被滚出视野，用户看起来就是「这个项目没识别出来」（2026-12-30 报的 OPC）。
+check(
+  /\.jmw-projectstrip\{[^}]*flex:1 1 100%/.test(css) && /\.jmw-projectstrip\{[^}]*flex-wrap:wrap/.test(css),
+  'K 项目 tab 条独占整行并可换行（窄侧栏不会把后面的项目挤没）',
+);
 
 searchBtnOf().props.onClick();
 panel = renderPanel();
