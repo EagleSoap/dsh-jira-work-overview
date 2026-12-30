@@ -24,7 +24,7 @@ Show **your** Jira work items — with their real workflow status — inside [De
 
 ## Requirements
 
-DSH **0.3.0-rc.1 or newer** (Desktop or `dsh web`), with the plugin manager (`plugin_manager`) available. The plugin declares `engines.dsh: ^0.3.0-rc.1`, so an older DSH refuses to load it instead of half-working. A Jira Cloud or Server site, your login email, and an [API token](https://id.atlassian.com/manage-profile/security/api-tokens) for your own account.
+DSH **0.3.0-rc.1 or newer, up to 0.4.x** (Desktop or `dsh web`), with the plugin manager (`plugin_manager`) available. The plugin declares `engines.dsh: >=0.3.0-rc.1 <0.5.0` (lower bound keeps the prerelease suffix: `^0.3.0` would reject `0.3.0-rc.1`), so an older DSH refuses to load it instead of half-working, and the next DSH minor has to be checked on purpose before the range widens. A Jira Cloud or Server site, your login email, and an [API token](https://id.atlassian.com/manage-profile/security/api-tokens) for your own account.
 
 ## Install
 

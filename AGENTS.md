@@ -152,11 +152,14 @@ The client half needs no build; DSH serves the declared `./client` file.
 
 ## DSH compatibility baseline
 
-`package.json` declares `engines.dsh: ^0.3.0-rc.1`. Once `engines.dsh` exists it alone decides whether a
-version may load (peer ranges are ignored), and prereleases take part in matching — `^0.3.0` rejects
-`0.3.0-rc.1`, so the suffix must stay. `test/dsh-jira-release.mjs` pins the shape. Raise this floor (and the
-README line) whenever a DSH release removes a surface the plugin uses; verify against the installed
-`docs/upgrade-guide/README.md` (version dir `v<T>` = the release being left) and a live install.
+`package.json` declares `engines.dsh: >=0.3.0-rc.1 <0.5.0`. Once `engines.dsh` exists it alone decides
+whether a version may load (peer ranges are ignored), and prereleases take part in matching — `^0.3.0`
+rejects `0.3.0-rc.1`, so the lower bound keeps its suffix. Write it as a **range with both ends**: a caret
+range caps at the next minor, and 0.16.9 shipped `^0.3.0-rc.1`, which made DSH 0.4.0-rc.2 refuse to install it
+(`Plugin dsh-jira-work-overview@X is incompatible with dsh 0.4.0-rc.2`). `test/dsh-jira-release.mjs` requires
+both bounds. Verified compatible through DSH 0.4.0-rc.2 (2026-12-30, live install `fiberPhase: active`). Bump
+either end — and the README line — only after checking the installed `docs/upgrade-guide/README.md` (version
+dir `v<T>` = the release being left) and a live install.
 
 ## Known open items (as of 0.13.4)
 

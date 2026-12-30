@@ -24,7 +24,7 @@
 
 ## 环境要求
 
-DSH **0.3.0-rc.1 或更新**（Desktop 或 `dsh web`），且能用插件管理器（`plugin_manager`）。插件声明了 `engines.dsh: ^0.3.0-rc.1`：更老的 DSH 会直接拒绝加载，而不是半残地跑起来。一个 Jira Cloud / Server 站点、你的登录邮箱，以及你自己账号的 [API token](https://id.atlassian.com/manage-profile/security/api-tokens)。
+DSH **0.3.0-rc.1 或更新、0.4.x 封顶**（Desktop 或 `dsh web`），且能用插件管理器（`plugin_manager`）。插件声明了 `engines.dsh: >=0.3.0-rc.1 <0.5.0`（下限要带预发布后缀，否则 `^0.3.0` 不认 `0.3.0-rc.1`）：更老的 DSH 会直接拒绝加载，而不是半残地跑起来；下一个 DSH 次版本必须先核对再放宽。一个 Jira Cloud / Server 站点、你的登录邮箱，以及你自己账号的 [API token](https://id.atlassian.com/manage-profile/security/api-tokens)。
 
 ## 安装
 

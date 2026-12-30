@@ -6,6 +6,20 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+### Fixed
+
+- **`engines.dsh` 从 `^0.3.0-rc.1` 放宽为 `>=0.3.0-rc.1 <0.5.0`——DSH 0.4.0-rc.2 拒绝装载 0.16.9。**
+  DSH 的规则是 `engines.dsh` 一旦存在就**单独**决定能否加载，`^0.3.0-rc.1` 把 0.3.x 封了顶，于是 0.4.0-rc.2 报
+  `Plugin dsh-jira-work-overview@0.16.9 is incompatible with dsh 0.4.0-rc.2`。改为区间形式：下限保留预发布后缀
+  （`^0.3.0` 不认 `0.3.0-rc.1`），上限写 `<0.5.0`，下一个次版本必须先核对再放宽。0.4.0-rc.1 → rc.2 之间没有破坏
+  性变更影响本插件（逐项核对：Cordis 关联服务键 `.`→`:`——本插件用到的服务名不含点、`ctx` 生命周期的 `event`/
+  `std:event` 不受影响；`ctx.on()` 的布尔简写——本插件只用 2 参数形式；`timer` → `std:timer`——本插件刻意不用
+  timer 服务，走原生 `setTimeout` + `ctx.effect` 清理；`size transcript content` 只影响 Chat 转录内的组件，
+  侧栏面板不受影响；`ctx.agents` / `dsh-llm/types` / PTC 运行时 / Forge 分域 / Workspace Files 的 `WorkspaceLocation`
+  ——本插件均未使用）。重装后 0.4.0-rc.2 上 `fiberPhase: active`，离线套件 20/20，真站点实调 `jira_my_work`
+  （5 条）与 `jira_issue`（worklog / changelog 子资源）正常。`test/dsh-jira-release.mjs` 的断言从「裸范围」改成
+  「必须上下限都写」，防止再退化成单侧范围；两个 README 的「环境要求」同步。
+
 ### Added
 
 - **`jira_issue` 补两条只读信息：`worklog`（工时）与 `changelog`（变更历史）。** 两者都是 issue 的独立子资源

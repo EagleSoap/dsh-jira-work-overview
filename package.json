@@ -50,7 +50,7 @@
   },
   "engines": {
     "node": ">=20",
-    "dsh": "^0.3.0-rc.1"
+    "dsh": ">=0.3.0-rc.1 <0.5.0"
   },
   "peerDependencies": {
     "@deepseek-ai/schemastery": "^3.19.0"
