@@ -16,3 +16,6 @@ tmp/
 # local, machine-specific agent context (never published)
 AGENTS.local.md
 CLAUDE.local.md
+
+# packed release tarballs
+*.tgz
