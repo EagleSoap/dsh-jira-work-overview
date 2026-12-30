@@ -2072,7 +2072,7 @@ window.__ModuleLoader__.load({
    不改变它们自己的尺寸和顺序。选择器走槽位锚点的 data-slot 属性（锚点 display:contents，
    入口是动作区的直接 flex 子项），不依赖基座的 CSS Module 哈希类名。 */
 div:has(> [data-slot="sidebar.footer.action"]){flex-wrap:wrap}
-.jmw-entry{display:flex;align-items:center;gap:8px;width:100%;flex:1 1 100%;padding:7px 10px;font:inherit;font-size:13px;
+.jmw-entry{display:flex;align-items:center;gap:8px;width:100%;flex:1 1 100%;margin:8px 0;padding:7px 10px;font:inherit;font-size:13px;
   color:var(--dsw-alias-label-secondary,#5c6270);background:transparent;border:0;border-radius:var(--dsw-radius-sm,8px);
   cursor:pointer;text-align:left}
 .jmw-entry:hover{color:var(--dsw-alias-label-primary,#1b1d22);background:var(--dsw-alias-interactive-bg-hover,rgba(38,49,72,.06))}
