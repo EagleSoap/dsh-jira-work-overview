@@ -17,6 +17,10 @@ import Schema from '@deepseek-ai/schemastery';
 const SEARCH_PATH = '/rest/api/3/search/jql';
 // 只回一个 count 的检索端点：用来拿「该查询的准确总数」（不是当前页条数）。
 const COUNT_PATH = '/rest/api/3/search/approximate-count';
+// 当前账号可见的全部 Jira 项目：面板据此生成项目 tab，没有指派任务的项目也要能看见、能绑定工作区。
+const PROJECT_SEARCH_PATH = '/rest/api/3/project/search';
+// 项目 tab 本质上是一行导航：分页最多拉 10 页（1000 个），够用又不会在超大站点上没完没了。
+const PROJECT_CATALOG_MAX_PAGES = 10;
 // 站点优先级清单：**返回数组的下标就是 Jira 自己的优先级名次（0 = 最高级）**，面板据此上底色。
 // 不用 priorityscheme 系列接口拿「每个项目自己的顺序」：它们要 Administer Jira 权限，
 // 本机实测普通用户 GET /rest/api/3/priorityscheme 与 /{id}/priorities 都回空表、/{id} 回 405。
@@ -973,18 +977,22 @@ async function runQuery(jira, { json, limit, rest, status, jql, scope, search, p
   const filteredJql = applyStatus(jql, status);
   // 面板高亮用的优先级名次跟搜索并行拿；拿不到就是 null，界面退回按名字判断，不拖慢也不影响这次查询。
   const ranksPromise = json ? jira.priorityRanks(signal).catch(() => null) : Promise.resolve(null);
+  // 项目清单跟搜索并行：面板的项目 tab 要覆盖「当前没指派给我的项目」（例如 CGPO / MP），
+  // 否则那些项目既不出现，也无法在左栏工作区右键里绑定。失败静默回退空清单，不影响主列表。
+  const catalogPromise = json ? fetchProjectCatalog(jira, signal) : Promise.resolve([]);
   // 活跃迭代与 JQL 无关，也提前发出去、跟翻页并行，不占关键路径。
   // preview（首屏）刻意不查它：首屏只需要能先画出第一页的行，迭代分组等全量那份补。
   const sprintPromise = json && !preview ? fetchActiveSprint(jira, signal) : undefined;
   const page = await searchIssues(jira, filteredJql, limit, signal);
   const ranks = await ranksPromise;
+  const catalog = await catalogPromise;
   // 只有面板（--json）才要 count；命令行文本输出保持一次请求。
   // 翻页已到底时 workListCounts 本地算总数，不再多打两次 count。
   const totals = json && !preview ? await workListCounts(jira, filteredJql, page.issues, signal, !page.hasMore) : undefined;
   // 文本输出刻意不再标注「活跃迭代」（用户 2026-11-18：这个 board 的 sprint 状态跟实际工作安排对不上，
   // 标出来会误导）；结构化输出里仍然保留这个字段，供界面或脚本自行取用。
   return json
-    ? JSON.stringify(buildWorkListJson(page.issues, filteredJql, scope, jira, await sprintPromise, { limit, hasMore: page.hasMore, status, ranks, search }, totals, preview), null, 2)
+    ? JSON.stringify(buildWorkListJson(page.issues, filteredJql, scope, jira, await sprintPromise, { limit, hasMore: page.hasMore, status, ranks, search, catalog }, totals, preview), null, 2)
     : renderWorkList(page.issues, filteredJql, scope, jira, page.hasMore ? page.limit : 0);
 }
 
@@ -3790,6 +3798,37 @@ async function fetchActiveSprint(jira, signal) {
   }
 }
 
+/**
+ * 当前账号能浏览的全部 Jira 项目（`{ key, name }`）。项目 tab 不只看当前结果里出现过的键：
+ * 没有指派任务的项目也必须出现（用户 2026-12-30：碰撞系统 / MB POC 没显示），也才能在
+ * 工作区右键菜单里被选中绑定。失败（无权限、超时、旧基座桩）时返回已经拿到的部分或空清单，
+ * 绝不能拖垮 `/jira --json` 主载荷。
+ */
+async function fetchProjectCatalog(jira, signal) {
+  const rows = [];
+  const seen = new Set();
+  let startAt = 0;
+  try {
+    for (let page = 0; page < PROJECT_CATALOG_MAX_PAGES; page += 1) {
+      const body = await jira.get(PROJECT_SEARCH_PATH, { maxResults: 100, startAt }, signal);
+      const values = Array.isArray(body?.values) ? body.values : [];
+      for (const row of values) {
+        const key = typeof row?.key === 'string' ? row.key.trim() : '';
+        if (!key || seen.has(key) || row?.archived === true) continue;
+        seen.add(key);
+        const name = typeof row?.name === 'string' && row.name.trim() ? row.name.trim() : key;
+        rows.push({ key, name });
+      }
+      if (!values.length || body?.isLast === true) break;
+      startAt += values.length;
+      if (Number.isFinite(body?.total) && startAt >= body.total) break;
+    }
+  } catch {
+    // 可选增强：拿不到就只显示结果里出现过的项目（旧行为）。
+  }
+  return rows;
+}
+
 function ymd(value) {
   return typeof value === 'string' && value.length >= 10 ? value.slice(0, 10) : '—';
 }
@@ -3942,6 +3981,8 @@ function buildWorkListJson(issues, jql, scope, jira, sprint, page, totals, previ
     query: { scope, jql, search: typeof page?.search === 'string' ? page.search : '' },
     // project 保留兼容（配置里的默认项目）；projects 是这次结果里真正出现的项目。
     project: jira.settings.projectKey,
+    // 当前账号能浏览的全部项目（含没有指派任务的项目），面板据此生成项目 tab。
+    projectCatalog: Array.isArray(page?.catalog) ? page.catalog : [],
     projects: [...items.reduce((map, item) => {
       const name = item.project || '—';
       map.set(name, (map.get(name) ?? 0) + 1);
@@ -3984,6 +4025,7 @@ function buildWorkListErrorJson(jira, error, { jql, scope, status, limit, search
     error: { code: errorCodeOf(error), message: String(error?.message ?? error) },
     query: { scope, jql, search: typeof search === 'string' ? search : '' },
     project: jira.settings.projectKey,
+    projectCatalog: [],
     projects: [],
     limit,
     hasMore: false,

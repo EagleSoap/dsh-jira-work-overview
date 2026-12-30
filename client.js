@@ -1726,7 +1726,8 @@ window.__ModuleLoader__.load({
       });
     }
 
-    // 结果里出现的项目（key 前缀就是项目键），按条数从多到少排；「全部」永远排第一。
+    // 项目 tab：当前结果里出现的项目 + host 给的全部可浏览项目（`projectCatalog`，含没有指派任务的项目），
+    // 按条数从多到少排；「全部」永远排第一。tab 文案优先用 Jira 项目名，拿不到名字就回退项目键。
     function projectTabs(data) {
       const items = Array.isArray(data?.items) ? data.items : [];
       const counts = new Map();
@@ -1734,10 +1735,20 @@ window.__ModuleLoader__.load({
         const key = item.project || String(item.key ?? '').split('-')[0] || '—';
         counts.set(key, (counts.get(key) ?? 0) + 1);
       }
-      const rows = [...counts.entries()]
-        .map(([key, count]) => ({ key, count }))
+      const rows = new Map();
+      const catalog = Array.isArray(data?.projectCatalog) ? data.projectCatalog : [];
+      for (const entry of catalog) {
+        const key = typeof entry?.key === 'string' ? entry.key.trim() : '';
+        if (!key || rows.has(key)) continue;
+        const name = typeof entry?.name === 'string' && entry.name.trim() ? entry.name.trim() : key;
+        rows.set(key, { key, name, count: counts.get(key) ?? 0 });
+      }
+      for (const [key, count] of counts) {
+        if (!rows.has(key)) rows.set(key, { key, name: key, count });
+      }
+      const sorted = [...rows.values()]
         .sort((a, b) => (b.count - a.count) || a.key.localeCompare(b.key));
-      return [{ key: 'ALL', count: items.length }, ...rows];
+      return [{ key: 'ALL', count: items.length }, ...sorted];
     }
 
     // 只看某个项目时，item 上的 project（key 前缀）就是要过滤的键。
@@ -2904,7 +2915,14 @@ div:has(> [data-slot="sidebar.footer.action"]){flex-wrap:wrap}
       const loadedCount = projectItems(state.data, project).length;
       // 「共 N 项」= approximate-count 拿到的准确总数（不是当前页条数）；拿不到就不显示
       // （用户 2026-11-18 的口径：宁可空着，也不给一个会变的数）。选中项目 tab 时给该项目的总数。
-      const totalValue = project === 'ALL' ? state.data?.total : state.data?.projectTotals?.[project];
+      // 选中一个「没有任何指派任务」的项目时，projectTotals 里没有它的键：总数确实为 0，
+      // 有准确总数对象时才补 0，拿不到总数（preview / 太多项目）仍然不显示。
+      const projectTotals = state.data?.projectTotals && typeof state.data.projectTotals === 'object'
+        ? state.data.projectTotals
+        : null;
+      const totalValue = project === 'ALL'
+        ? state.data?.total
+        : (projectTotals ? (projectTotals[project] ?? 0) : undefined);
       const allCollapsed = groups.length > 0 && groups.every((group) => groupCollapsed(scope, group));
       const statusFilter = typeof state.status === 'string' ? state.status : '';
 
@@ -3220,17 +3238,26 @@ div:has(> [data-slot="sidebar.footer.action"]){flex-wrap:wrap}
                 onClick: () => stripRef.current?.scrollBy?.({ left: -180, behavior: 'smooth' }),
               }, '‹')
               : null,
-            h('div', { key: 'strip', className: 'jmw-projectstrip', ref: stripRef }, tabs.map((tab) => h('button', {
-              key: tab.key,
-              type: 'button',
-              className: `jmw-pill${tab.key === project ? ' on' : ''}${linkTarget && tab.key !== 'ALL' ? ' target' : ''}`,
-              'aria-pressed': tab.key === project ? 'true' : 'false',
-              title: linkTarget && tab.key !== 'ALL' ? t('wsLinked', { projects: tab.key }) : undefined,
-              // 切项目 tab：数据已经全在手里，不需要重新查询，也没有「分批画」的状态要重置；
-              // 滚动位置由 Panel 里的一个 effect 统一拉回顶部（换 tab / 换筛选都会）。
-              // 正在等挑项目时，点项目 tab = 把该项目挂到那个工作区（选中态也一起切过去）。
-              onClick: linkTarget && tab.key !== 'ALL' ? () => linkWorkspaceProject(linkTarget, tab.key) : () => patch({ project: tab.key }),
-            }, h('span', { key: 'name', className: 'jmw-pillname' }, tab.key === 'ALL' ? t('projectAll') : tab.key)))),
+            h('div', { key: 'strip', className: 'jmw-projectstrip', ref: stripRef }, tabs.map((tab) => {
+              const linked = String(tab.name || '').trim() || tab.key;
+              const label = tab.key === 'ALL' ? t('projectAll') : linked;
+              const tip = tab.key === 'ALL'
+                ? undefined
+                : (linkTarget
+                  ? t('wsLinked', { projects: linked !== tab.key ? `${linked} (${tab.key})` : tab.key })
+                  : (linked !== tab.key ? tab.key : undefined));
+              return h('button', {
+                key: tab.key,
+                type: 'button',
+                className: `jmw-pill${tab.key === project ? ' on' : ''}${linkTarget && tab.key !== 'ALL' ? ' target' : ''}`,
+                'aria-pressed': tab.key === project ? 'true' : 'false',
+                title: tip,
+                // 切项目 tab：数据已经全在手里，不需要重新查询，也没有「分批画」的状态要重置；
+                // 滚动位置由 Panel 里的一个 effect 统一拉回顶部（换 tab / 换筛选都会）。
+                // 正在等挑项目时，点项目 tab = 把该项目挂到那个工作区（选中态也一起切过去）。
+                onClick: linkTarget && tab.key !== 'ALL' ? () => linkWorkspaceProject(linkTarget, tab.key) : () => patch({ project: tab.key }),
+              }, h('span', { key: 'name', className: 'jmw-pillname' }, label));
+            })),
             tabs.length > 1
               ? h('button', {
                 key: 'right',

@@ -320,6 +320,11 @@ const FIXTURE = {
   // 准确总数（不是页内条数）与每个项目的总数，供「共 N 项」断言。
   total: 123,
   projectTotals: { APP: 123 },
+  // 当前账号可见的全部 Jira 项目：两个没有指派任务的项目也要出现在 tab 行里。
+  projectCatalog: [
+    { key: 'CGPO', name: '碰撞系统' },
+    { key: 'MP', name: 'MB POC' },
+  ],
   items: [
     mkItem('APP-H1', 'Highest', S30, 'Backlog', 'new'),
     mkItem('APP-H2', 'High', S30, 'IN QA', 'indeterminate'),
@@ -594,6 +599,26 @@ console.log('组内顺序符合预期(30 → 29 → 无迭代):', heads.map((h) 
 console.log('迭代区间那一行（S29 已过期应提示）:', collect(panel, (row) => String(row.props.className ?? '') === 'jmw-meta-line').map((row) => text(row).replace(/\s+/g, ' ').trim()).join(' / '));
 const pillTexts = collect(panel, (row) => String(row.props.className ?? '').split(' ')[0] === 'jmw-pill').map((row) => text(row).trim());
 console.log('项目 tab 文案（不应带数字）:', JSON.stringify(pillTexts), '| 有数字吗:', /\d/.test(pillTexts.join('')));
+check(
+  pillTexts.includes('APP') && pillTexts.includes('碰撞系统') && pillTexts.includes('MB POC'),
+  '项目 tab 并入全部可见项目（没有指派任务也显示 Jira 项目名）',
+  JSON.stringify(pillTexts),
+);
+const pillButton = (label) => collect(panel, (row) => row.type === 'button'
+  && String(row.props.className ?? '').split(' ')[0] === 'jmw-pill'
+  && text(row).trim() === label)[0];
+const clashPill = pillButton('碰撞系统');
+clashPill.props.onClick();
+panel = renderPanel();
+check(
+  rows(panel).length === 0 && text(panel).includes('没有匹配的工作项') && text(panel).includes('共 0 项'),
+  '没有指派任务的项目 tab 可切换、显示空态与 0 项',
+  `${rows(panel).length} 行 / ${text(panel).slice(0, 160).replace(/\s+/g, ' ')}`,
+);
+const clashTip = clashPill.props.title;
+check(clashTip === 'CGPO', '项目 tab 用项目名作文案、项目键留在 title', String(clashTip));
+pillButton('全部项目').props.onClick();
+panel = renderPanel();
 
 /* ---------------- A：范围分段控件与旧工具条整行都没了 ---------------- */
 const byClass = (root, name) => collect(root, (row) => String(row.props.className ?? '').split(' ')[0] === name);

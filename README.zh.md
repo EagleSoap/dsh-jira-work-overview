@@ -75,7 +75,7 @@ plugin_manager install_bundle(target="/absolute/path/to/a/checkout")            
 
 ## 怎么用
 
-**面板。** 项目 tab 按 issue key 前缀筛选；**Esc** 关掉最上层（状态菜单 → 配置弹窗 → 面板）。首屏先画第一页（一个往返、不查总数），全量在后台替换；翻到底时标题总数就是本地统计的行数，只有被 `--limit=` / 5000 条上限 / `timeoutMs` 截断时才问 Jira 的 `approximate-count`。
+**面板。** 项目 tab 列出你能浏览的全部 Jira 项目（包括没有指派任务的项目），按 issue key 前缀筛选；**Esc** 关掉最上层（状态菜单 → 配置弹窗 → 面板）。首屏先画第一页（一个往返、不查总数），全量在后台替换；翻到底时标题总数就是本地统计的行数，只有被 `--limit=` / 5000 条上限 / `timeoutMs` 截断时才问 Jira 的 `approximate-count`。
 
 <img src="docs/images/panel-watch.zh.png" width="1040" alt="实时变化横幅，以及展开状态下拉的一行">
 

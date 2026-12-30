@@ -23,8 +23,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
   「筛选」「展开 / 折叠全部」共用一行，且用 `flex:1` 去抢剩余宽度——侧栏一窄，靠后的项目 tab
   就被滚出视野，只剩第一个项目加一个 `›`。现在 tab 条 `flex:1 1 12em` + `min-width:8em` + `flex-wrap:wrap`：
   行内其余控件先各自收缩、内部换行，tab 条本身也换行，任何宽度下所有项目都直接看得见，而不是要靠滚动按钮翻。
-  数据侧本来就正确（面板首次拉取是 `--limit=0` 全量，tab 由结果里出现的项目键生成）。
+  （数据侧随后又补上了全部可见项目，见本组下一条 Fixed。）
   `test/dsh-jira-visual.mjs` 的断言同步钉住这三条 CSS，防止回归。
+- **项目 tab 现在列出当前账号可浏览的全部 Jira 项目（包括没有指派任务的项目）。** 以前 tab 只从本次结果里的
+  issue 键生成，所以「碰撞系统（CGPO）」「MB POC（MP）」这类没有指派给当前用户的未完成 issue 的项目完全不出现，
+  左栏工作区右键的「关联 Jira 项目…」也无法选到它们。host 现在与列表查询并行调用
+  `GET /rest/api/3/project/search`（最多 10 页 × 100 条，失败静默回退旧行为），在 `--json` 载荷里带
+  `projectCatalog: [{ key, name }]`（首屏 preview 也带）；client 把清单并入 tab，文案优先显示 Jira 项目名、
+  悬停显示项目键，切到没有任务的项目时显示空态与「共 0 项」。
+  `test/dsh-jira-search.mjs`、`test/dsh-jira-visual.mjs` 分别钉住载荷与渲染。
 
 ### Added
 

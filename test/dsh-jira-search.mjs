@@ -72,6 +72,8 @@ const searchJqls = [];
 const countJqls = [];
 // 活跃迭代（agile API）的请求次数：首屏（--preview）不该查它。
 let agileCalls = 0;
+// 项目清单（project tab 用）的请求次数：普通查询与 preview 都要带。
+let projectCatalogCalls = 0;
 // 翻页桩开关：默认一页回完；big 时给 12 条（配合 --limit=10 覆盖「截断 → 走 count」的路径）。
 const pagingStub = { big: false };
 const json = (body, status = 200) => ({
@@ -90,6 +92,16 @@ Object.defineProperty(globalThis, 'fetch', {
     }
     if (target.includes('/rest/api/3/priority')) {
       return json([{ id: '1', name: 'Highest' }, { id: '2', name: 'High' }, { id: '3', name: 'Medium' }]);
+    }
+    if (target.includes('/rest/api/3/project/search')) {
+      projectCatalogCalls += 1;
+      const url = new URL(target);
+      const startAt = Number(url.searchParams.get('startAt')) || 0;
+      const all = [
+        { key: 'APP', name: 'App Project' },
+        { key: 'MP', name: 'MB POC' },
+      ];
+      return json({ maxResults: 100, startAt, total: all.length, isLast: true, values: all.slice(startAt) });
     }
     if (target.includes('/rest/api/3/search/jql')) {
       const url = new URL(target);
@@ -192,6 +204,11 @@ check('条目带所属迭代', payload.items?.find((item) => item.key === 'APP-4
   `sprint=${payload.items?.[0]?.sprint}/${payload.items?.[0]?.sprintId}`);
 check('组头计数正确', payload.sprints?.every((group) => group.counts?.total === group.keys?.length),
   JSON.stringify(payload.sprints?.map((group) => [group.name, group.counts?.total])));
+check('载荷带全部可见项目清单（含没有指派任务的项目）',
+  Array.isArray(payload.projectCatalog)
+  && payload.projectCatalog.some((row) => row.key === 'APP' && row.name === 'App Project')
+  && payload.projectCatalog.some((row) => row.key === 'MP' && row.name === 'MB POC'),
+  JSON.stringify(payload.projectCatalog));
 
 // 2. issue key 直达（Jira 搜索框的行为）。
 payload = await runJson('--search=APP-4051');
@@ -245,6 +262,10 @@ check('preview 不显示总数（total / projectTotals 为 null）',
   `total=${payload.total} projectTotals=${JSON.stringify(payload.projectTotals)}`);
 check('preview 不发 approximate-count', countJqls.length === previewCounts, `counts=${countJqls.length - previewCounts}`);
 check('preview 不查活跃迭代', agileCalls === previewAgile, `agile=${agileCalls - previewAgile}`);
+check('preview 也带项目清单（首屏 tab 不延迟出现）',
+  Array.isArray(payload.projectCatalog) && payload.projectCatalog.some((row) => row.key === 'MP'),
+  JSON.stringify(payload.projectCatalog));
+check('项目清单请求确实发过', projectCatalogCalls >= 2, `calls=${projectCatalogCalls}`);
 pagingStub.big = false;
 
 // 6. 空搜索回退到原来的范围（不会发 text ~ ""）；面板发的就是 `all … --search=`。

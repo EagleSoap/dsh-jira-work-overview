@@ -75,7 +75,7 @@ Everything else lives in **Configure** in the panel header. Prefer files? Add an
 
 ## Using it
 
-**Panel.** Project tabs filter by issue-key prefix; **Esc** closes the top-most layer (status menu → configure dialog → panel). The first page paints first (one round trip, no counts) and the full load replaces it in the background. The header total is the fetched row count once paging finishes; only a truncated fetch (`--limit=`, the 5000-item net, `timeoutMs`) asks Jira's `approximate-count`.
+**Panel.** Project tabs list every Jira project you can browse (including projects with no work items assigned to you) and filter by issue-key prefix; **Esc** closes the top-most layer (status menu → configure dialog → panel). The first page paints first (one round trip, no counts) and the full load replaces it in the background. The header total is the fetched row count once paging finishes; only a truncated fetch (`--limit=`, the 5000-item net, `timeoutMs`) asks Jira's `approximate-count`.
 
 <img src="docs/images/panel-watch.png" width="1040" alt="The live-change banner and a row with its status dropdown open">
 
