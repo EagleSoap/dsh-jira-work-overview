@@ -149,8 +149,6 @@ window.__ModuleLoader__.load({
         searchResultPrefix: '搜索：{query}',
         searchEmpty: '没有找到匹配的 issue',
         projectTabs: '项目',
-        scrollLeft: '向左滚动',
-        scrollRight: '向右滚动',
         expandAll: '展开全部',
         collapseAll: '折叠全部',
         openOfTotal: '未完成 {open} / 共 {total}',
@@ -192,6 +190,7 @@ window.__ModuleLoader__.load({
         failUnknownHint: '这次失败没有可归类的类型，原始信息见下方。',
         failOpenConfig: '去配置',
         failDetail: '原始信息：{message}',
+        staleWhileFailure: '刷新失败，下面是上次成功拿到的数据。{message}',
         // 没配站点 / 邮箱 / 令牌时，失败位置直接换成这张连接表单（三个字段都能留空沿用已保存值）。
         connectTitle: '连接 Jira',
         connectHint: '填上 Jira 服务地址、账号邮箱和 API token 就能拉取任务列表；已经保存过的字段可以留空沿用。',
@@ -389,8 +388,6 @@ window.__ModuleLoader__.load({
         searchResultPrefix: 'Search: {query}',
         searchEmpty: 'No matching issues found',
         projectTabs: 'Projects',
-        scrollLeft: 'Scroll left',
-        scrollRight: 'Scroll right',
         expandAll: 'Expand all',
         collapseAll: 'Collapse all',
         openOfTotal: '{open} open / {total} total',
@@ -433,6 +430,7 @@ window.__ModuleLoader__.load({
         failUnknownHint: 'This failure has no known type; the raw message is below.',
         failOpenConfig: 'Configure',
         failDetail: 'Raw message: {message}',
+        staleWhileFailure: 'Refresh failed; showing the data from the last successful load. {message}',
         // Unconfigured site / email / token: the failure slot renders this connect form instead
         // (all three fields can be left empty to keep the saved value).
         connectTitle: 'Connect Jira',
@@ -643,6 +641,8 @@ window.__ModuleLoader__.load({
       searchText: '',
       // 改状态：哪一行的下拉开着、该行读到的可用流转、正在写入的 key、一次性提示文案。
       menuKey: '',
+      // 「关联行 → 跳到那条任务」的一次性请求：Panel 收到后在 entries 里按 key 滚动，滚完清空。
+      jumpKey: '',
       statuses: {},
       busyKey: '',
       flash: '',
@@ -1140,8 +1140,9 @@ window.__ModuleLoader__.load({
         if (seq !== loadSeq) return;
         // host 在 --json 失败时不再 throw，而是回一份形状正常的 ok:false 载荷：这里只留
         // error.code / message，界面按 code 给提示，不把整句报错糊在列表位置。
+        // 已经有数据时不把它清空：刷新失败应该显示「上次的数据 + 一条提示」，而不是白屏。
         if (data && data.ok === false) {
-          patch({ data: null, failure: data.error ?? { code: 'unknown', message: '' }, error: '', loading: false });
+          patch({ failure: data.error ?? { code: 'unknown', message: '' }, error: '', loading: false });
           return;
         }
         patch({ data, failure: null, error: '', loading: false, dataAt: Date.now() });
@@ -1875,21 +1876,12 @@ window.__ModuleLoader__.load({
 .jmw-linkbtn{margin-left:auto;margin-right:auto;padding:3px 8px;font:inherit;font-size:12px;color:var(--dsw-alias-label-tertiary,#8a8f99);
   background:transparent;border:0;border-radius:6px;cursor:pointer}
 .jmw-linkbtn:hover{color:var(--dsw-alias-label-primary,#1b1d22);background:var(--dsw-alias-interactive-bg-hover,rgba(38,49,72,.06))}
-/* 项目切换：横向滚动的 tab 条 + 左右箭头（项目多了也能翻） */
-/* 项目 tab 行：默认一行（滚动按钮 + tab 条 + 筛选 / 折叠全部）。只有 tab 条真的放不下时，
+/* 项目 tab 行：默认一行（tab 条 + 筛选 / 折叠全部）。只有 tab 条真的放不下时，
    后面那组控件才折到下一行；筛选先收缩（min-width:0 + 换行），不把 tab 挤没。 */
 .jmw-projects{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:0 18px 10px}
-.jmw-scrollbtn{flex:none;width:24px;height:24px;display:inline-flex;align-items:center;justify-content:center;padding:0;
-  font:inherit;font-size:14px;line-height:1;cursor:pointer;border-radius:var(--dsw-radius-sm,8px);
-  color:var(--dsw-alias-label-secondary,#5c6270);background:transparent;
-  border:1px solid var(--dsw-alias-border-l1,rgba(38,49,72,.1))}
-.jmw-scrollbtn:hover:not(:disabled){background:var(--dsw-alias-interactive-bg-hover,rgba(38,49,72,.06))}
-.jmw-scrollbtn:disabled{opacity:.4;cursor:default}
 /* 项目 tab 条：吃剩余宽度（flex-basis:12em，控件挤不下时它会先掉到下一行而不是被压成 0），
    内部允许换行——侧栏一窄，OPC 这类靠后的 tab 不会被滚出视野（2026-12-30 用户报「没识别出来」）。 */
 .jmw-projectstrip{flex:1 1 12em;min-width:8em;display:flex;flex-wrap:wrap;gap:6px;padding:2px 0}
-.jmw-projectstrip::-webkit-scrollbar{height:5px}
-.jmw-projectstrip::-webkit-scrollbar-thumb{background:var(--dsw-alias-scrollbar-bg-l2,rgba(0,0,0,.18));border-radius:3px}
 .jmw-pill{flex:none;display:inline-flex;align-items:center;gap:5px;padding:3px 10px;font:inherit;font-size:11.5px;
   cursor:pointer;border-radius:999px;white-space:nowrap;
   color:var(--dsw-alias-label-secondary,#5c6270);background:var(--dsw-alias-interactive-bg-hover,rgba(38,49,72,.06));
@@ -2136,15 +2128,8 @@ div:has(> [data-slot="sidebar.footer.action"]){flex-wrap:wrap}
 .jmw-linkbtn:hover{background:color-mix(in srgb,var(--dsw-alias-brand-primary,#4d6bfe) 10%,transparent)}
 .jmw-pill.target{outline:2px dashed color-mix(in srgb,var(--dsw-alias-brand-primary,#4d6bfe) 55%,transparent);outline-offset:1px}
 .jmw-projects{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:0 18px 4px}
-.jmw-scrollbtn{flex:none;width:24px;height:24px;display:inline-flex;align-items:center;justify-content:center;
-  padding:0;font:inherit;font-size:15px;line-height:1;cursor:pointer;border-radius:var(--dsw-radius-sm,8px);
-  color:var(--dsw-alias-label-secondary,#5c6270);background:transparent;
-  border:1px solid var(--dsw-alias-border-l1,rgba(38,49,72,.1))}
-.jmw-scrollbtn:hover{background:var(--dsw-alias-interactive-bg-hover,rgba(38,49,72,.06))}
 .jmw-projectstrip{flex:1 1 12em;min-width:8em;display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:2px 0;
   scroll-behavior:smooth;scrollbar-width:thin}
-.jmw-projectstrip::-webkit-scrollbar{height:5px}
-.jmw-projectstrip::-webkit-scrollbar-thumb{background:var(--dsw-alias-scrollbar-bg-l2,rgba(0,0,0,.18));border-radius:3px}
 .jmw-pill{flex:none;display:inline-flex;align-items:center;gap:6px;padding:3px 9px;font:inherit;font-size:11.5px;
   line-height:1.4;cursor:pointer;white-space:nowrap;border-radius:999px;color:var(--dsw-alias-label-secondary,#5c6270);
   background:var(--dsw-alias-interactive-bg-hover,rgba(38,49,72,.06));border:1px solid transparent}
@@ -2625,12 +2610,9 @@ div:has(> [data-slot="sidebar.footer.action"]){flex-wrap:wrap}
           return;
         }
         // 先落到「全部项目」再滚：该任务可能属于另一个项目的 tab，只滚不切会滚到不存在的位置。
-        patch({ project: 'ALL' });
-        requestAnimationFrame(() => {
-          const host = typeof document !== 'undefined' ? document.querySelector('.jmw-body') : null;
-          const target = host?.querySelector?.(`[data-item-key="${cssEscape(key)}"]`);
-          if (target && typeof target.scrollIntoView === 'function') target.scrollIntoView({ block: 'center', behavior: 'smooth' });
-        });
+        // 目标行可能不在虚拟列表的视口里（DOM 里根本没有那一行），也可能在折叠的组里；
+        // 所以不查 DOM，把 key 交给 Panel：它按 entries 下标调 scrollToIndex，必要时先展开所在组。
+        patch({ project: 'ALL', menuKey: '', jumpKey: key });
       };
       return h('button', {
         key: 'relation',
@@ -2647,11 +2629,6 @@ div:has(> [data-slot="sidebar.footer.action"]){flex-wrap:wrap}
         h('span', { key: 'label', className: 'jmw-rellabel' }, label),
         summary ? h('span', { key: 'summary', className: 'jmw-relsummary' }, summary) : null,
       ]);
-    }
-
-    /** 选择器里的任务键（PROJ-123）只含字母数字与连字符，转义只为稳妥，不引入依赖。 */
-    function cssEscape(value) {
-      return String(value).replace(/["\\\]]/g, (ch) => `\\${ch}`);
     }
 
     /* ------------------------------------------------- 未配置时的内联连接表单 */
@@ -2817,7 +2794,6 @@ div:has(> [data-slot="sidebar.footer.action"]){flex-wrap:wrap}
       const state = useSnapshot();
       const cardRef = React.useRef(null);
       const credRef = React.useRef(null);
-      const stripRef = React.useRef(null);
       const searchRef = React.useRef(null);
       const searchWrapRef = React.useRef(null);
       // 真正的滚动容器（.jmw-body）：虚拟列表必须挂在它上面。
@@ -2963,15 +2939,42 @@ div:has(> [data-slot="sidebar.footer.action"]){flex-wrap:wrap}
       const virtualRows = rowVirtualizer.getVirtualItems();
       const virtualSize = rowVirtualizer.getTotalSize();
 
-      // 换项目 tab / 换状态筛选 / 换搜索词 / 刷新出新数据：滚动位置回到顶部（比较自然）。
-      // 折叠只是重算条目，不动滚动位置，所以不放进 deps。
-      const scrollResetKey = `${project}|${statusFilter}|${searchText}|${state.data?.generatedAt ?? ''}`;
+      // 换项目 tab / 换状态筛选 / 换搜索词：滚动位置回到顶部（比较自然）。
+      // 后台 watch 刷新出新数据时**不再**把位置顶回顶部（用户正看到一半会被打断）；
+      // 数据变化交给 getItemKey 复用行、虚拟列表自己重算。折叠同理不放进 deps。
+      const scrollResetKey = `${project}|${statusFilter}|${searchText}`;
       React.useEffect(() => {
         const element = bodyRef.current;
         if (!element) return; // 迷你 React / 还没挂载：没有可滚动元素
         element.scrollTop = 0;
         rowVirtualizer.scrollToIndex?.(0);
       }, [scrollResetKey]);
+
+      // 「关联行 → 跳到那条任务」：虚拟列表里只有视口内的行在 DOM 里，不能靠 querySelector；
+      // 在 entries 里按 key 找到下标交给 virtualizer 精确滚动。目标在折叠组里就先展开，
+      // 展开后重渲染会再跑一次这个 effect；数据里确实没有（比如父任务指派给别人）就放弃。
+      React.useEffect(() => {
+        const jumpKey = state.jumpKey;
+        if (!jumpKey) return;
+        const index = entries.findIndex((entry) => entry.kind === 'item' && entry.item.key === jumpKey);
+        if (index >= 0) {
+          rowVirtualizer.scrollToIndex?.(index, { align: 'center' });
+          patch({ jumpKey: '' });
+          return;
+        }
+        // 条目在数据里、只是被状态筛选 / 搜索过滤掉了：先清筛选，下一次渲染再滚。
+        const inData = (state.data?.items ?? []).some((item) => item?.key === jumpKey);
+        if (inData && (state.status || state.searchText)) {
+          patch({ status: '', searchText: '', searchDraft: '' });
+          return;
+        }
+        const owner = groups.find((group) => (group.items ?? []).some((item) => item.key === jumpKey));
+        if (owner && groupCollapsed(scope, owner)) {
+          setGroupCollapsed(scope, owner, false);
+          return;
+        }
+        patch({ jumpKey: '' });
+      }, [state.jumpKey, entries]);
 
       if (!state.open) return null;
 
@@ -3018,8 +3021,31 @@ div:has(> [data-slot="sidebar.footer.action"]){flex-wrap:wrap}
         ])
         : null;
 
+      // 刷新失败但手里还有上次的数据：不清空列表，只在顶部挂一条可重试的提示。
+      // 「还没配置」（站点 / 邮箱 / 令牌）例外：就算有旧数据也要把连接表单给出来，否则没法修。
+      const setupFailure = Boolean(state.failure && CONNECT_CODES.has(state.failure.code));
+      const staleNotice = !setupFailure && (state.failure || state.error) && state.data
+        ? h('div', { key: 'stale', className: 'jmw-flash err', role: 'alert' }, [
+          h('span', { key: 'text' }, state.error || t('staleWhileFailure', {
+            message: String(state.failure?.message ?? '').trim(),
+          })),
+          h('button', {
+            key: 'retry',
+            type: 'button',
+            className: 'jmw-btn',
+            onClick: () => load(snapshot.scope),
+          }, t('retry')),
+          h('button', {
+            key: 'config',
+            type: 'button',
+            className: 'jmw-btn',
+            onClick: () => setCredOpen(true),
+          }, t('failOpenConfig')),
+        ])
+        : null;
+
       let body;
-      if (state.failure) {
+      if (state.failure && (setupFailure || !state.data)) {
         // 可分类的失败：标题 + 一句「怎么办」+ 按钮；原始报错只在 detail 类里以小字附在下面。
         // 「还没配置」这一类（站点 / 邮箱 / 令牌）不给失败提示：同一块位置直接换成连接表单。
         const meta = failureMeta(state.failure.code);
@@ -3058,7 +3084,7 @@ div:has(> [data-slot="sidebar.footer.action"]){flex-wrap:wrap}
               ? h('div', { key: 'detail', className: 'jmw-failure-detail' }, t('failDetail', { message: state.failure.message }))
               : null,
           ]);
-      } else if (state.error) {
+      } else if (state.error && !state.data) {
         body = h('div', { className: 'jmw-state err' }, [
           h('div', { key: 'msg', className: 'msg' }, state.error),
           h('button', { key: 'retry', type: 'button', className: 'jmw-btn', onClick: () => load(snapshot.scope) }, t('retry')),
@@ -3223,22 +3249,12 @@ div:has(> [data-slot="sidebar.footer.action"]){flex-wrap:wrap}
         ]),
         // 关联提示：正在挑项目 / 本工作区已关联某个项目（面板刚按它跳过来）时各给一行说明。
         renderWorkspaceNotice(),
-        // tab 行：项目 tab（左滚 / 条 / 右滚）+ 状态筛选 + 展开全部 / 折叠全部。
+        // tab 行：项目 tab 条（会自动换行）+ 状态筛选 + 展开全部 / 折叠全部。
         // 范围分段控件（未完成 / 全部）与它右侧的总数已删（用户 2026-11-18）：范围固定为 all，
         // 总数移到标题下的副标题，「展开 / 折叠全部」从原来的第二行挪到这里。
         state.data
           ? h('div', { key: 'projects', className: 'jmw-projects' }, [
-            tabs.length > 1
-              ? h('button', {
-                key: 'left',
-                type: 'button',
-                className: 'jmw-scrollbtn',
-                title: t('scrollLeft'),
-                'aria-label': t('scrollLeft'),
-                onClick: () => stripRef.current?.scrollBy?.({ left: -180, behavior: 'smooth' }),
-              }, '‹')
-              : null,
-            h('div', { key: 'strip', className: 'jmw-projectstrip', ref: stripRef }, tabs.map((tab) => {
+            h('div', { key: 'strip', className: 'jmw-projectstrip' }, tabs.map((tab) => {
               const linked = String(tab.name || '').trim() || tab.key;
               const label = tab.key === 'ALL' ? t('projectAll') : linked;
               const tip = tab.key === 'ALL'
@@ -3258,16 +3274,6 @@ div:has(> [data-slot="sidebar.footer.action"]){flex-wrap:wrap}
                 onClick: linkTarget && tab.key !== 'ALL' ? () => linkWorkspaceProject(linkTarget, tab.key) : () => patch({ project: tab.key }),
               }, h('span', { key: 'name', className: 'jmw-pillname' }, label));
             })),
-            tabs.length > 1
-              ? h('button', {
-                key: 'right',
-                type: 'button',
-                className: 'jmw-scrollbtn',
-                title: t('scrollRight'),
-                'aria-label': t('scrollRight'),
-                onClick: () => stripRef.current?.scrollBy?.({ left: 180, behavior: 'smooth' }),
-              }, '›')
-              : null,
             // 单选状态筛选：平时显示「筛选」，选了某个状态后显示状态名（保持一致）。
             h('button', {
               key: 'filter',
@@ -3291,6 +3297,7 @@ div:has(> [data-slot="sidebar.footer.action"]){flex-wrap:wrap}
         // 筛选菜单：结构 / CSS 与状态下拉一致，渲染在 tab 行下面一行。
         state.filterOpen ? renderFilterMenu() : null,
         banner,
+        staleNotice,
         state.flash ? h('div', { key: 'flash', className: 'jmw-flash' }, state.flash) : null,
         // 「计划」失败的提示：带一个 × 手动关掉（正文里会说明是没绑工作区还是建会话失败）。
         state.planError

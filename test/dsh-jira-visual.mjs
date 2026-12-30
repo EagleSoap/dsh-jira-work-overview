@@ -995,27 +995,31 @@ for (const code of ['no_base_url', 'no_email']) {
   );
 }
 
-/* 场景 4：凭据存在但被拒（auth）→ 仍是失败提示 + 详情；「重试」能回到列表。 */
+/* 场景 4：凭据存在但被拒（auth）→ 已有列表不清空，顶部挂提示（带原始报错与重试）；「重试」能清掉提示。
+   刷新失败保留上次数据是 2026-12-30 的行为：后台 watch / 重试失败不该让用户正在看的列表消失。 */
 activeFailure.current = { code: 'auth', message: 'Jira 401 Unauthorized (/rest/api/3/search/jql)：Check your email and API token' };
 resetConnectForm();
 refreshBtn().props.onClick();
 await settle();
 panel = renderPanel();
-console.log('I 401：标题 =', JSON.stringify(failTitle()), '| 详情小字 =', JSON.stringify(text(failDetails()[0]).trim().slice(0, 40)));
+const staleBanner = () => collect(panel, (row) => clsOf(row) === 'jmw-flash err')[0];
+console.log('I 401：失败标题 =', JSON.stringify(failTitle()), '| 顶部提示 =', JSON.stringify(text(staleBanner()).trim().slice(0, 50)),
+  '| 行数 =', rows(panel).length);
 check(
-  failTitle() === 'Jira 不认这组邮箱 / 令牌' && failDetails().length === 1 && text(failDetails()[0]).includes('401')
-  && !connectTitle(),
-  'I 401 → 不换成表单（凭据已配，是被拒）；原始信息收在详情里',
-  failTitle(),
+  Boolean(staleBanner()) && text(staleBanner()).includes('401') && rows(panel).length === FIXTURE.items.length
+  && !connectTitle() && failTitle() === '',
+  'I 401 → 不清空已有列表：顶部提示带原始报错，不换成表单，也不整块换成失败页',
+  `${failTitle()} / rows=${rows(panel).length}`,
 );
-const retryBtn = collect(panel, (row) => isActionBtn(row) && text(row).trim() === '重试')[0];
+const retryBtn = collect(staleBanner(), (row) => isActionBtn(row) && text(row).trim() === '重试')[0];
 activeFailure.current = null;
 retryBtn.props.onClick();
 await settle();
 panel = renderPanel();
 check(
-  rows(panel).length > 0 && collect(panel, (row) => clsOf(row) === 'jmw-failure').length === 0,
-  'I 恢复后点重试 → 回到正常列表（失败态被清掉）',
+  rows(panel).length > 0 && collect(panel, (row) => clsOf(row) === 'jmw-failure').length === 0
+  && collect(panel, (row) => clsOf(row) === 'jmw-flash err').length === 0,
+  'I 恢复后点重试 → 顶部提示消失、列表还在',
   `rows=${rows(panel).length}`,
 );
 
@@ -1298,6 +1302,9 @@ console.log('\nL 分组切换按钮（应已移除）:', JSON.stringify(groupMod
 check(groupModeButtons().length === 0, 'L 已移除「按迭代 / 按 epic」分组切换按钮', JSON.stringify(groupModeButtons().map((btn) => text(btn).trim())));
 console.log('L 行内 .jmw-filterbtn 数量:', filterBtnCount(), '（期望 1 = 只有筛选）');
 check(filterBtnCount() === 1 && Boolean(statusFilterBtn()), 'L tab 行只保留筛选按钮', String(filterBtnCount()));
+// 项目 tab 条改成 flex-wrap 换行后，原来的左右滚动按钮永远 disabled，已删除（2026-12-30）。
+const scrollBtns = collect(panel, (row) => String(row.props.className ?? '').split(' ')[0] === 'jmw-scrollbtn');
+check(scrollBtns.length === 0, 'L 项目 tab 条没有左右滚动按钮（换行代替滚动）', String(scrollBtns.length));
 const relLines = () => collect(panel, (row) => String(row.props.className ?? '').split(' ')[0] === 'jmw-rel')
   .map((row) => text(row).replace(/\s+/g, ' ').trim());
 console.log('L 关联行（sprint 视图）:', JSON.stringify(relLines()));

@@ -71,6 +71,29 @@ host.apply(hostCtx, {
 console.log('注册的通道：', routes.map((r) => `${r.path} [${r.methods.join(',')}] ${r.requestBody}`).join(' | '));
 console.log('注册的工具：', [...hostTools.keys()].join(', '));
 
+/* --- 离线：transitionFieldsOf（apply 时把 fields 合并进 POST body，2026-12-30） ---
+   纯函数，从 host 副本里抠出来单测：非普通对象 / 空值都得忽略，其余原样透传。 */
+{
+  const src = readFileSync(HOST_COPY, 'utf8');
+  const startAt = src.indexOf('function transitionFieldsOf(');
+  const endAt = src.indexOf('\n}\n', startAt);
+  if (startAt < 0 || endAt < 0) {
+    console.log('❌ 找不到 transitionFieldsOf 函数');
+    process.exit(1);
+  }
+  const transitionFieldsOf = await new Function(`${src.slice(startAt, endAt + 2)}\nreturn transitionFieldsOf;`)();
+  const fieldsCheck = (label, got, want) => {
+    const ok = JSON.stringify(got) === JSON.stringify(want);
+    console.log(`${ok ? 'PASS' : 'FAIL'}  ${label} | ${JSON.stringify(got)}`);
+    if (!ok) process.exitCode = 1;
+  };
+  fieldsCheck('fields 原样透传', transitionFieldsOf({ fields: { resolution: { name: '完成' } } }), { resolution: { name: '完成' } });
+  fieldsCheck('没有 fields → undefined', transitionFieldsOf({ transitionId: '31' }), undefined);
+  fieldsCheck('空对象 / 全空值 → undefined', transitionFieldsOf({ fields: {} }), undefined);
+  fieldsCheck('忽略 undefined 与空键，null 原样保留（Jira 用它清空字段）', transitionFieldsOf({ fields: { a: undefined, '': 1, b: null } }), { b: null });
+  fieldsCheck('数组/字符串不是字段对象', transitionFieldsOf({ fields: ['x'] }), undefined);
+}
+
 const route = routes.find((r) => r.path === '/api/jira-work-overview/transition');
 if (!route) {
   console.log('❌ 没注册 /api/jira-work-overview/transition');

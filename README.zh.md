@@ -97,7 +97,7 @@ plugin_manager install_bundle(target="/absolute/path/to/a/checkout")            
 /jira project = APP AND duedate is not EMPTY
 ```
 
-**agent 工具。** `jira_my_work`（我的任务：`scope` = `open` / `sprint` / `all` 或自己的 `jql`，另有 `status` / `limit`；结果被截断时头部给准确总数）、`jira_issue`（一张卡的全部信息，描述转纯文本，可选评论 / `worklog` / `changelog`）、`jira_transition`（列流转，或 `apply: true` 执行）。
+**agent 工具。** `jira_my_work`（我的任务：`scope` = `open` / `sprint` / `all` 或自己的 `jql`，另有 `status` / `limit`；结果被截断时头部给准确总数）、`jira_issue`（一张卡的全部信息，描述转纯文本，可选评论 / `worklog` / `changelog`）、`jira_transition`（列流转，或 `apply: true` 执行；`fields` 可带工作流必填字段，如「解决结果」）。
 
 <img src="docs/images/panel-search.zh.png" width="1040" alt="面板里的搜索：标题栏输入框展开，命中按迭代分组，带 epic 行与同样的筛选项">
 

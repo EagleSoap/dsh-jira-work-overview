@@ -564,7 +564,8 @@ for (let i = 0; i < 40; i += 1) {
 const pills = collect(withProjects, (row) => row.type === 'button' && classNameOf(row).startsWith('jmw-pill'));
 const pillText = (pill) => text(pill).replace(/\s+/g, '');
 console.log('项目 tab:', pills.map(pillText).join(' '));
-console.log('左右滚动按钮:', collect(withProjects, (row) => classNameOf(row) === 'jmw-scrollbtn').length === 2,
+// 项目 tab 条已改成 flex-wrap 换行（2026-12-30），左右滚动按钮是永远 disabled 的死控件，已删除。
+console.log('左右滚动按钮（应为 0，已删除）:', collect(withProjects, (row) => classNameOf(row) === 'jmw-scrollbtn').length === 0,
   '| 默认选中全部项目:', pills[0]?.props?.['aria-pressed'] === 'true');
 const crmPill = pills.find((pill) => pillText(pill).startsWith('CRM'));
 crmPill.props.onClick();

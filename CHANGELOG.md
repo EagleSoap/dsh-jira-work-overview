@@ -32,9 +32,32 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
   `projectCatalog: [{ key, name }]`（首屏 preview 也带）；client 把清单并入 tab，文案优先显示 Jira 项目名、
   悬停显示项目键，切到没有任务的项目时显示空态与「共 0 项」。
   `test/dsh-jira-search.mjs`、`test/dsh-jira-visual.mjs` 分别钉住载荷与渲染。
+- **打开面板时项目清单会串行翻最多 10 页、且整轮没有超时——站点一慢，首屏就跟着卡。** `fetchProjectCatalog`
+  现在：结果在 `jira` 实例上缓存 10 分钟（项目很少变）；整轮拉取共用 5 秒超时（`AbortSignal.timeout`，与调用方
+  signal 合流，超时当作「拿不到」静默回退）；首屏 `--preview` 只取第一页，先把列表画出来；全量那份拿到 `total`
+  后其余页并行取，旧基座不回 `total` 时才退回串行。`test/dsh-jira-search.mjs` 钉住「整轮只发一次
+  `/project/search`」。
+- **后台刷新失败会把正在看的列表清空（白屏换成错误页）。** 现在 `--json` 回 `ok:false` 时保留上次成功的数据，
+  只在顶部挂一条「刷新失败，下面是上次成功拿到的数据」的提示（带原始报错、重试、去配置按钮）；只有「还没配置」
+  （站点 / 邮箱 / 令牌）这一类仍直接换连接表单，否则用户没有入口去修。`test/dsh-jira-visual.mjs` 的 I 段同步。
+- **后台 watch / 手动刷新出新数据后，列表被顶回顶部。** 滚动重置的 key 原来把 `generatedAt` 也算进去，每次补数据
+  都会 `scrollTop = 0`；现在只在换项目 tab / 状态筛选 / 搜索词时回顶，后台刷新不再打断阅读位置（虚拟列表按
+  `getItemKey` 复用行）。
+- **点关联行（epic / 父任务）跳到同列表里的任务时经常没反应。** 原来用 `.jmw-body [data-item-key]` 查 DOM，但虚拟
+  列表只把视口内的行挂进 DOM——目标在滚动区外就找不到、静默失败。现在把 key 交给 Panel：在 `entries` 里找下标调
+  `rowVirtualizer.scrollToIndex(align:'center')`；目标在折叠组里先展开，被状态筛选 / 搜索过滤掉先清筛选，确实不在
+  数据里才放弃。随之删掉无用的 `cssEscape`。
+- **`/rest/api/3/field` 每次查询打两次（sprint 与 epic 各一次），且失败结果永久缓存。** 现在两者共用一个
+  `fieldTable()`（同一 `jira` 实例 10 分钟 TTL、并发共用同一个 promise），失败只做 60 秒负缓存、到点自动重试，
+  不再把 fallback 永久钉死；调用方主动取消不算站点故障。`buildItemJson` 里 `epicOf` 也只算一次。
 
 ### Added
 
+- **`jira_transition` 支持给流转带必填字段（`fields`）。** 工作流把 Resolution 之类的字段挂在流转上时，只发
+  `{ transition: { id } }` 会被 Jira 400 拒绝。现在工具新增 `fields`（JSON 对象，`apply` 时原样放进 POST body）；
+  该流转有必填字段却没给时直接报「缺哪些字段」，不再让模型去猜 Jira 的 400。`transitionFieldsOf` 只接受普通对象、
+  忽略空键与 `undefined`（`null` 保留，Jira 用它清字段）；面板改状态路由同样透传。离线断言在
+  `test/dsh-jira-transition.mjs`。
 - **`jira_issue` 补两条只读信息：`worklog`（工时）与 `changelog`（变更历史）。** 两者都是 issue 的独立子资源
   （`/rest/api/3/issue/{key}/worklog` / `/changelog`，不在 `expand` 里），所以和主请求**并行**发出——串起来看一张卡
   要多等两个 RTT。默认都不取；`history_limit` 控制条数（默认 20，上限 100），头部写「共 N 条，显示最近 M 条」——
@@ -47,6 +70,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Changed
 
+- **`--json` 载荷不再下发 `epics` / `projects` 两个死字段。** client 移除 epic 分组后已经没人读，`epics` 还会把
+  每组的 `keys` 全量重复一遍（几百条时载荷白白大一圈）。关联信息仍按条带 `parentKey` / `epicKey`。
 - **状态筛选菜单改成等宽网格。** 以前状态选项是长短不一的胶囊按钮直接 `flex-wrap` 换行，行尾参差、状态一多看着很乱；
   现在选项排成等宽网格（`repeat(auto-fill,minmax(104px,1fr))`，窄面板自动减列），长状态名用省略号截断并保留 `title`
   全名，选中项左侧名称加粗、右侧打勾；「全部状态」独占一整行置顶；标题行「取消」靠右。菜单底色 / 边框沿用原样式。
@@ -57,6 +82,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Removed
 
+- **删除项目 tab 行的左右滚动按钮。** tab 条已改成 `flex-wrap` 换行，这两个按钮在现布局下永远 `disabled`；一并删掉
+  `stripRef`、两条 CSS 与 zh / en 文案，不留点了没反应的控件。
 - **移除「按迭代 / 按 epic」两个分组切换按钮**（用户 2026-12-30 要求：只保留筛选设置）。列表固定按迭代分组，项目 tab 行
   只剩筛选按钮与「折叠 / 展开全部」；客户端里随之不再使用的 epic 分组代码 / 字典项 / 组头的「跨 N 个项目」标记一并
   删除（epic 关联行 `↳ epic APP-123` 与宿主载荷里的 `epics` 保留，`test/dsh-jira-epic.mjs` 继续覆盖 host 侧

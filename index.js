@@ -21,6 +21,14 @@ const COUNT_PATH = '/rest/api/3/search/approximate-count';
 const PROJECT_SEARCH_PATH = '/rest/api/3/project/search';
 // 项目 tab 本质上是一行导航：分页最多拉 10 页（1000 个），够用又不会在超大站点上没完没了。
 const PROJECT_CATALOG_MAX_PAGES = 10;
+// 项目清单是「可选增强」：结果缓存 10 分钟（项目很少变），整轮拉取共用 5 秒总预算。
+// 它跟首屏并行，站点一旦卡住也绝不能把「打开面板」拖成无限等待。
+const PROJECT_CATALOG_TTL_MS = 10 * 60 * 1000;
+const PROJECT_CATALOG_TIMEOUT_MS = 5000;
+// 字段表（/rest/api/3/field）缓存：sprint 与 epic 字段 id 都从它解析，冷启动只查一次。
+// 失败后 60 秒内不再重试（站点不可用时不必每次刷新都补两枪），到点自动重试。
+const FIELD_TABLE_TTL_MS = 10 * 60 * 1000;
+const FIELD_TABLE_RETRY_MS = 60 * 1000;
 // 站点优先级清单：**返回数组的下标就是 Jira 自己的优先级名次（0 = 最高级）**，面板据此上底色。
 // 不用 priorityscheme 系列接口拿「每个项目自己的顺序」：它们要 Administer Jira 权限，
 // 本机实测普通用户 GET /rest/api/3/priorityscheme 与 /{id}/priorities 都回空表、/{id} 回 405。
@@ -374,6 +382,7 @@ const TEXT = {
     'tool.transition.description': '查看某个 issue 当前可用的状态流转（Jira 只允许工作流定义的流转，不是随便写状态名），并在显式 apply=true 时把 issue 流转到新状态。默认只预览、不写入。',
     'tool.transition.to': '目标状态名（如 "IN QA" / "完成"）或流转 id（如 "81"）；省略则只列出可用流转',
     'tool.transition.apply': 'true 才真正执行流转；默认 false 只预览要做的改动',
+    'tool.transition.fields': '流转必填字段的值：字段 id 或名字 → 值（例如 {"resolution":{"name":"Done"}}）；与 apply=true 一起用',
     // 状态流转输出
     'transition.header': '# {key} 状态流转',
     'transition.current': '- 当前状态：{status}',
@@ -383,7 +392,8 @@ const TEXT = {
     'transition.hintApply': '要改状态：再调用一次，带上 `to`（目标状态名或流转 id）和 `apply: true`。',
     'transition.notAvailable': '「{wanted}」不是 {key} 当前可用的流转。可用的是：{list}',
     'transition.willApply': '- 将执行：`{id}` {name} → **{to}**',
-    'transition.needsFields': '- ⚠️ 这个流转需要填字段：{fields}',
+    'transition.needsFields': '- ⚠️ 这个流转需要填字段：{fields}（apply 时用 fields 参数提供）',
+    'transition.missingFields': '这个流转需要必填字段：{fields}。请用 fields 参数提供字段值（例如 {"resolution":{"name":"Done"}}），否则 Jira 会拒绝。',
     'transition.previewOnly': '这是预览，**没有写入**。确认无误后再调用一次并加 `apply: true`。',
     'transition.updated': '# {key} 状态已更新',
     'transition.updatedLine': '- {from} → **{to}**（流转 `{id}` {name}）',
@@ -586,6 +596,7 @@ const TEXT = {
     'tool.transition.description': 'Show the transitions currently available for an issue (Jira only allows transitions defined by the workflow, not arbitrary status names), and move the issue to a new status when apply=true is passed explicitly. Preview only by default, no writes.',
     'tool.transition.to': 'Target status name (for example "IN QA" / "Done") or transition id (for example "81"); omit it to just list the available transitions',
     'tool.transition.apply': 'Only true actually performs the transition; default false previews the change',
+    'tool.transition.fields': 'Values for fields the transition requires: field id or name → value (e.g. {"resolution":{"name":"Done"}}); used together with apply=true',
     'transition.header': '# {key} transitions',
     'transition.current': '- Current status: {status}',
     'transition.available': '- Available transitions ({count}):',
@@ -594,7 +605,8 @@ const TEXT = {
     'transition.hintApply': 'To change status: call again with `to` (target status name or transition id) and `apply: true`.',
     'transition.notAvailable': '"{wanted}" is not an available transition for {key}. Available: {list}',
     'transition.willApply': '- Will apply: `{id}` {name} → **{to}**',
-    'transition.needsFields': '- ⚠️ This transition requires fields: {fields}',
+    'transition.needsFields': '- ⚠️ This transition requires fields: {fields} (supply them through the fields argument when applying)',
+    'transition.missingFields': 'This transition requires fields: {fields}. Pass their values through the fields argument (e.g. {"resolution":{"name":"Done"}}), otherwise Jira will reject the transition.',
     'transition.previewOnly': 'This is a preview, **nothing was written**. Call again with `apply: true` once it looks right.',
     'transition.updated': '# {key} status updated',
     'transition.updatedLine': '- {from} → **{to}** (transition `{id}` {name})',
@@ -978,8 +990,9 @@ async function runQuery(jira, { json, limit, rest, status, jql, scope, search, p
   // 面板高亮用的优先级名次跟搜索并行拿；拿不到就是 null，界面退回按名字判断，不拖慢也不影响这次查询。
   const ranksPromise = json ? jira.priorityRanks(signal).catch(() => null) : Promise.resolve(null);
   // 项目清单跟搜索并行：面板的项目 tab 要覆盖「当前没指派给我的项目」（例如 CGPO / MP），
-  // 否则那些项目既不出现，也无法在左栏工作区右键里绑定。失败静默回退空清单，不影响主列表。
-  const catalogPromise = json ? fetchProjectCatalog(jira, signal) : Promise.resolve([]);
+  // 否则那些项目既不出现，也无法在左栏工作区右键里绑定。preview 只取第一页（首屏不等全量），
+  // 全量那份随后到；失败静默回退旧缓存或空清单，不影响主列表。
+  const catalogPromise = json ? fetchProjectCatalog(jira, signal, { preview }) : Promise.resolve([]);
   // 活跃迭代与 JQL 无关，也提前发出去、跟翻页并行，不占关键路径。
   // preview（首屏）刻意不查它：首屏只需要能先画出第一页的行，迭代分组等全量那份补。
   const sprintPromise = json && !preview ? fetchActiveSprint(jira, signal) : undefined;
@@ -1484,47 +1497,83 @@ async function searchIssues(jira, jql, limit, signal) {
 }
 
 /**
+ * 字段表（/rest/api/3/field）本实例共享：sprint 与 epic 字段 id 都从它解析，冷启动只查一次。
+ * 并发调用共用同一个 promise；成功缓存 10 分钟；失败后 60 秒内直接抛负缓存里的错误，
+ * 让调用方按「这次拿不到」优雅退避，到点自动重试——不把 fallback 永久钉死在实例上。
+ */
+async function fieldTable(jira, signal) {
+  const now = Date.now();
+  if (jira.fieldTable && now - jira.fieldTable.at < FIELD_TABLE_TTL_MS) return jira.fieldTable.list;
+  if (jira.fieldTableFailedAt && now - jira.fieldTableFailedAt < FIELD_TABLE_RETRY_MS) {
+    throw jira.fieldTableError;
+  }
+  if (jira.fieldTablePending) return jira.fieldTablePending;
+  const pending = (async () => {
+    try {
+      const body = await jira.get('/rest/api/3/field', {}, signal);
+      const list = Array.isArray(body) ? body : [];
+      jira.fieldTable = { at: Date.now(), list };
+      jira.fieldTableFailedAt = 0;
+      jira.fieldTableError = undefined;
+      return list;
+    } catch (error) {
+      // 调用方主动取消 / 自己设的超时不算「站点坏了」：不写负缓存，下次操作立刻能重试。
+      const aborted = error?.name === 'AbortError' || error?.name === 'TimeoutError' || signal?.aborted === true;
+      if (!aborted) {
+        jira.fieldTableFailedAt = Date.now();
+        jira.fieldTableError = error;
+      }
+      throw error;
+    } finally {
+      jira.fieldTablePending = null;
+    }
+  })();
+  jira.fieldTablePending = pending;
+  return pending;
+}
+
+/**
  * Sprint 字段 id 每个 jira 实例只解析一次：先按 schema 从字段表里找（站点改语言也不受影响），
  * 查不到就用本站点的已知 id，再不行就当作没有 sprint 字段（列表退化成「无迭代」一组）。
+ * 字段表这次拿不到时只返回临时 fallback，不写缓存，下一次操作会重试。
  */
 async function resolveSprintField(jira, signal) {
   if (jira.sprintField !== undefined) return jira.sprintField;
+  let list;
   try {
-    const fields = await jira.get('/rest/api/3/field', {}, signal);
-    const match = Array.isArray(fields)
-      ? fields.find((field) => field?.schema?.custom === SPRINT_FIELD_SCHEMA)
-      : undefined;
-    jira.sprintField = typeof match?.id === 'string' ? match.id : SPRINT_FIELD_FALLBACK;
+    list = await fieldTable(jira, signal);
   } catch {
-    jira.sprintField = SPRINT_FIELD_FALLBACK;
+    return SPRINT_FIELD_FALLBACK;
   }
+  const match = list.find((field) => field?.schema?.custom === SPRINT_FIELD_SCHEMA);
+  jira.sprintField = typeof match?.id === 'string' ? match.id : SPRINT_FIELD_FALLBACK;
   return jira.sprintField;
 }
 
 /**
  * epic 字段 id：和 sprint 一样是站点自定义字段，id 因站点而异（新站点可能是 10000 起编号），
  * 所以按 schema.custom 现查，查不到再按字段名兜底，最后才当「这个站点没有 epic 字段」。
- * 没有 epic 字段不是错误：面板的 epic 视图会退化成「无 epic」一组，主列表照常。
+ * 没有 epic 字段不是错误：关联行不显示，主列表照常。
  */
 async function resolveEpicField(jira, signal) {
   if (jira.epicField !== undefined) return jira.epicField;
+  let list;
   try {
-    const fields = await jira.get('/rest/api/3/field', {}, signal);
-    const list = Array.isArray(fields) ? fields : [];
-    // 按 EPIC_FIELD_SCHEMAS 的**优先级**找（不是按站点字段表的顺序）：link 字段优先，
-    // 只有站点确实没有 link 字段时才退到 label。
-    const bySchema = EPIC_FIELD_SCHEMAS
-      .map((schema) => list.find((field) => field?.schema?.custom === schema))
-      .find(Boolean);
-    const match = bySchema
-      // 最后按名字兜底：字段名可能被站点改成中文（实测站点叫「长篇故事链接」），
-      // 所以只认类型 any（Epic Link 一定是任意类型字段），不依赖英文名。
-      ?? list.find((field) => String(field?.schema?.type ?? '').toLowerCase() === 'any'
-        && /epic|长篇故事/i.test(String(field?.name ?? '')));
-    jira.epicField = typeof match?.id === 'string' ? match.id : '';
+    list = await fieldTable(jira, signal);
   } catch {
-    jira.epicField = '';
+    return '';
   }
+  // 按 EPIC_FIELD_SCHEMAS 的**优先级**找（不是按站点字段表的顺序）：link 字段优先，
+  // 只有站点确实没有 link 字段时才退到 label。
+  const bySchema = EPIC_FIELD_SCHEMAS
+    .map((schema) => list.find((field) => field?.schema?.custom === schema))
+    .find(Boolean);
+  const match = bySchema
+    // 最后按名字兜底：字段名可能被站点改成中文（实测站点叫「长篇故事链接」），
+    // 所以只认类型 any（Epic Link 一定是任意类型字段），不依赖英文名。
+    ?? list.find((field) => String(field?.schema?.type ?? '').toLowerCase() === 'any'
+      && /epic|长篇故事/i.test(String(field?.name ?? '')));
+  jira.epicField = typeof match?.id === 'string' ? match.id : '';
   return jira.epicField;
 }
 
@@ -2133,13 +2182,17 @@ async function listTransitions(jira, key, signal) {
  * `expect` 是「这次流转的起点 / 终点 / 目标状态分类」（面板 POST 会捎带，工具自己有），
  * 只用于给后台轮询留一份期望：它命中下一轮的 diff 时静默吸收，不再通知「你把状态改了」。
  */
-async function applyTransition(jira, key, transitionId, signal, expect) {
+async function applyTransition(jira, key, transitionId, signal, expect, fields) {
   // 先记账再写：堵住「轮询正好在 POST 往返期间读到新状态」这个窗口。
   noteSelfApplied(jira.watch, key, expect);
+  const body = { transition: { id: String(transitionId) } };
+  // 工作流把字段（最常见是 Resolution）挂在流转上时必须一起提交，否则 Jira 直接 400。
+  const supplied = transitionFieldsOf({ fields });
+  if (supplied) body.fields = supplied;
   try {
     await jira.post(
       `/rest/api/3/issue/${encodeURIComponent(key)}/transitions`,
-      { transition: { id: String(transitionId) } },
+      body,
       signal,
     );
   } catch (error) {
@@ -2179,6 +2232,20 @@ function transitionHintOf(payload) {
 }
 
 /**
+ * 流转随附的字段值（`{ 字段id或名字: 值 }`）。只接受普通对象：数组 / 标量 / 空对象一律当没给，
+ * 免得把模型随手写歪的参数原样塞给 Jira。
+ */
+function transitionFieldsOf(payload) {
+  const value = payload && typeof payload === 'object' ? payload.fields : undefined;
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined;
+  const entries = Object.entries(value)
+    .filter(([name, fieldValue]) => typeof name === 'string' && name.trim() && fieldValue !== undefined);
+  return entries.length
+    ? Object.fromEntries(entries.map(([name, fieldValue]) => [name.trim(), fieldValue]))
+    : undefined;
+}
+
+/**
  * 面板改状态用的精确路由：GET ?key=… 列可用流转，POST {key, transitionId} 执行流转。
  * 这是插件里唯一的写操作，所以参数校验做在host 侧（key 必须像 APP-123，id 必须给）。
  */
@@ -2207,7 +2274,9 @@ function registerTransitionRoute(ctx, jira) {
             }
             // 面板会捎带这次流转的 from/to/分类（它手上就有），用来给后台轮询做对照；
             // 手工调用不带也没关系，回读之后的期望仍然只有「目标状态」这一项。
-            const result = await applyTransition(jira, key, id, request.signal, transitionHintOf(payload));
+            const result = await applyTransition(
+              jira, key, id, request.signal, transitionHintOf(payload), transitionFieldsOf(payload),
+            );
             return jsonResponse({ ok: true, ...result, watch: watchSnapshot(jira.watch) });
           }
           const key = String(new URL(request.url).searchParams.get('key') ?? '').trim().toUpperCase();
@@ -3618,6 +3687,11 @@ function transitionTool(jira, settings) {
         key: { type: 'string', description: t('tool.issue.key') },
         to: { type: 'string', description: t('tool.transition.to') },
         apply: { type: 'boolean', description: t('tool.transition.apply') },
+        fields: {
+          type: 'object',
+          description: t('tool.transition.fields'),
+          additionalProperties: true,
+        },
       },
       required: ['key'],
     },
@@ -3634,6 +3708,7 @@ function transitionTool(jira, settings) {
       const lines = [t('transition.header', { key }), t('transition.current', { status: info.current || '—' })];
 
       const wanted = typeof input.to === 'string' ? input.to.trim() : '';
+      const fields = transitionFieldsOf(input);
       if (!wanted) {
         lines.push(t('transition.available', { count: info.transitions.length }));
         for (const row of info.transitions) {
@@ -3661,11 +3736,15 @@ function transitionTool(jira, settings) {
         return lines.join('\n');
       }
 
+      // 必填字段没给就别发：让 Jira 回 400 的报错对模型来说不如直接说清缺什么。
+      if (match.required.length && !fields) {
+        throw new Error(t('transition.missingFields', { fields: match.required.join(t('sep.list')) }));
+      }
       const result = await applyTransition(jira, key, match.id, signal, {
         from: info.current,
         to: match.to,
         category: match.category,
-      });
+      }, fields);
       return [
         t('transition.updated', { key }),
         t('transition.updatedLine', { from: info.current || '—', to: result.status, id: match.id, name: match.name }),
@@ -3798,35 +3877,94 @@ async function fetchActiveSprint(jira, signal) {
   }
 }
 
+/** 把 `project/search` 的一页归一化成 `{ key, name }` 行；archived 项目不列。 */
+function collectProjectRows(values, rows = [], seen = new Set(rows.map((row) => row.key))) {
+  for (const row of Array.isArray(values) ? values : []) {
+    const key = typeof row?.key === 'string' ? row.key.trim() : '';
+    if (!key || seen.has(key) || row?.archived === true) continue;
+    seen.add(key);
+    rows.push({ key, name: typeof row?.name === 'string' && row.name.trim() ? row.name.trim() : key });
+  }
+  return rows;
+}
+
+/** 项目清单用独立的短超时：它是可选增强，不能跟着主查询一起慢慢等。 */
+function catalogSignal(signal) {
+  if (typeof AbortSignal?.timeout !== 'function') return signal;
+  const timeout = AbortSignal.timeout(PROJECT_CATALOG_TIMEOUT_MS);
+  if (!signal || typeof AbortSignal?.any !== 'function') return timeout;
+  return AbortSignal.any([signal, timeout]);
+}
+
 /**
  * 当前账号能浏览的全部 Jira 项目（`{ key, name }`）。项目 tab 不只看当前结果里出现过的键：
  * 没有指派任务的项目也必须出现（用户 2026-12-30：碰撞系统 / MB POC 没显示），也才能在
- * 工作区右键菜单里被选中绑定。失败（无权限、超时、旧基座桩）时返回已经拿到的部分或空清单，
- * 绝不能拖垮 `/jira --json` 主载荷。
+ * 工作区右键菜单里被选中绑定。
+ *
+ * 成本控制（2026-12-30）：结果缓存 10 分钟；`preview`（首屏）只取第一页，既不等全量、
+ * 也不把全量塞进 preview 载荷；全量那份先取第一页拿到 total，其余页并行取；整轮 5 秒超时。
+ * 失败（无权限、超时、旧基座桩）时回退旧缓存或空清单，绝不能拖垮 `/jira --json` 主载荷。
  */
-async function fetchProjectCatalog(jira, signal) {
-  const rows = [];
-  const seen = new Set();
-  let startAt = 0;
-  try {
-    for (let page = 0; page < PROJECT_CATALOG_MAX_PAGES; page += 1) {
-      const body = await jira.get(PROJECT_SEARCH_PATH, { maxResults: 100, startAt }, signal);
-      const values = Array.isArray(body?.values) ? body.values : [];
-      for (const row of values) {
-        const key = typeof row?.key === 'string' ? row.key.trim() : '';
-        if (!key || seen.has(key) || row?.archived === true) continue;
-        seen.add(key);
-        const name = typeof row?.name === 'string' && row.name.trim() ? row.name.trim() : key;
-        rows.push({ key, name });
-      }
-      if (!values.length || body?.isLast === true) break;
-      startAt += values.length;
-      if (Number.isFinite(body?.total) && startAt >= body.total) break;
+async function fetchProjectCatalog(jira, signal, { preview = false } = {}) {
+  const now = Date.now();
+  const cached = jira.projectCatalog;
+  if (cached && now - cached.at < PROJECT_CATALOG_TTL_MS) return cached.rows;
+  // 首屏只等第一页：即便另一条全量请求正在飞，也不要让 preview 跟着等。
+  if (preview) {
+    if (cached) return cached.rows;
+    try {
+      const body = await jira.get(PROJECT_SEARCH_PATH, { maxResults: 100, startAt: 0 }, catalogSignal(signal));
+      return collectProjectRows(body?.values);
+    } catch {
+      return [];
     }
-  } catch {
-    // 可选增强：拿不到就只显示结果里出现过的项目（旧行为）。
   }
-  return rows;
+  if (jira.projectCatalogPending) {
+    try {
+      return await jira.projectCatalogPending;
+    } catch {
+      return cached?.rows ?? [];
+    }
+  }
+  const pending = (async () => {
+    try {
+      const body = await jira.get(PROJECT_SEARCH_PATH, { maxResults: 100, startAt: 0 }, catalogSignal(signal));
+      const values = Array.isArray(body?.values) ? body.values : [];
+      let rows = collectProjectRows(values);
+      const total = Number.isFinite(body?.total) ? body.total : null;
+      const isLast = body?.isLast === true || values.length === 0 || (total !== null && values.length >= total);
+      if (!isLast) {
+        if (total !== null) {
+          // 已知总数：其余页并行取（页数已被 PROJECT_CATALOG_MAX_PAGES 封住）。
+          const pageCount = Math.min(PROJECT_CATALOG_MAX_PAGES, Math.ceil(total / 100));
+          const rest = await Promise.all(
+            Array.from({ length: Math.max(0, pageCount - 1) }, (_, index) => jira
+              .get(PROJECT_SEARCH_PATH, { maxResults: 100, startAt: (index + 1) * 100 }, catalogSignal(signal))
+              .catch(() => null)),
+          );
+          for (const page of rest) rows = collectProjectRows(page?.values, rows);
+        } else {
+          // 旧基座不回 total：退回串行翻页，仍然受页数上限保护。
+          for (let page = 1; page < PROJECT_CATALOG_MAX_PAGES; page += 1) {
+            const next = await jira.get(PROJECT_SEARCH_PATH, { maxResults: 100, startAt: page * 100 }, catalogSignal(signal));
+            const nextValues = Array.isArray(next?.values) ? next.values : [];
+            rows = collectProjectRows(nextValues, rows);
+            if (!nextValues.length || next?.isLast === true) break;
+          }
+        }
+      }
+      jira.projectCatalog = { at: Date.now(), rows };
+      return rows;
+    } catch {
+      return cached?.rows ?? [];
+    }
+  })();
+  jira.projectCatalogPending = pending;
+  try {
+    return await pending;
+  } finally {
+    jira.projectCatalogPending = null;
+  }
 }
 
 function ymd(value) {
@@ -3979,15 +4117,13 @@ function buildWorkListJson(issues, jql, scope, jira, sprint, page, totals, previ
     generatedAt: new Date().toISOString(),
     // search 只有搜索请求才有值；界面据此显示「搜索：…」并在点清除时退回我的工作列表。
     query: { scope, jql, search: typeof page?.search === 'string' ? page.search : '' },
-    // project 保留兼容（配置里的默认项目）；projects 是这次结果里真正出现的项目。
+    // project 保留兼容（配置里的默认项目）。
     project: jira.settings.projectKey,
     // 当前账号能浏览的全部项目（含没有指派任务的项目），面板据此生成项目 tab。
-    projectCatalog: Array.isArray(page?.catalog) ? page.catalog : [],
-    projects: [...items.reduce((map, item) => {
-      const name = item.project || '—';
-      map.set(name, (map.get(name) ?? 0) + 1);
-      return map;
-    }, new Map())].map(([name, count]) => ({ name, count })).sort((a, b) => (b.count - a.count) || a.name.localeCompare(b.name)),
+    // preview 只带第一页：首屏 tab 先出来，全量那份到了再补齐。
+    projectCatalog: Array.isArray(page?.catalog)
+      ? (preview ? page.catalog.slice(0, 100) : page.catalog)
+      : [],
     // 界面据此显示「加载更多」：limit 是这次生效的条数上限，hasMore 说明后面还有。
     limit: page?.limit ?? limitOf(jira.settings),
     // 首屏（preview）这一份只是第一页：后面一定还有，界面据此继续显示「加载更多」。
@@ -4007,8 +4143,6 @@ function buildWorkListJson(issues, jql, scope, jira, sprint, page, totals, previ
     watch: watchSnapshot(jira.watch),
     counts: { ...counts, total: items.length },
     sprints: groupBySprint(items),
-    // 从属关系视图（面板的「按 epic 分组」）：同形载荷，前端复用同一套折叠 / 虚拟列表。
-    epics: groupByEpic(items),
     items,
   };
 }
@@ -4026,7 +4160,6 @@ function buildWorkListErrorJson(jira, error, { jql, scope, status, limit, search
     query: { scope, jql, search: typeof search === 'string' ? search : '' },
     project: jira.settings.projectKey,
     projectCatalog: [],
-    projects: [],
     limit,
     hasMore: false,
     total: null,
@@ -4039,7 +4172,6 @@ function buildWorkListErrorJson(jira, error, { jql, scope, status, limit, search
     watch: watchSnapshot(jira.watch),
     counts: { new: 0, indeterminate: 0, done: 0, total: 0 },
     sprints: [],
-    epics: [],
     items: [],
   };
 }
@@ -4085,52 +4217,6 @@ function groupBySprint(items) {
     });
 }
 
-/**
- * 按 epic 分组：epic 是「项目 / 任务」之外的另一条从属线（一个 epic 下的任务可以横跨多个项目，
- * 也可以横跨多个 sprint），面板据此提供「按 epic 关联查看」。与 groupBySprint 同形（keys + counts），
- * 前端折叠 / 计数 / 虚拟列表完全复用；额外带 projects（这组涉及哪些项目键），用来标「跨 N 个项目」。
- * 排序：有 epic 的按 epics 里出现的顺序（Jira 的 updated DESC），「无 epic」永远垫底。
- */
-function groupByEpic(items) {
-  // Epic Link 字段只给键串（`"PROJ-123"`），不带标题（标题在 gh-epic-label 里，且多数站点为空），
-  // 所以组名优先用 epic 自己的摘要；拿不到就退回键——键本身已经能认出是哪个 epic。
-  const summaries = new Map();
-  for (const item of items) {
-    const key = String(item.epicKey ?? '').trim();
-    const summary = String(item.epicSummary ?? '').trim();
-    if (key && summary && !summaries.has(key)) summaries.set(key, summary);
-  }
-  const groups = new Map();
-  for (const item of items) {
-    const key = String(item.epicKey ?? '').trim();
-    const id = key || 'none';
-    if (!groups.has(id)) {
-      groups.set(id, {
-        id: key || null,
-        key,
-        name: key ? (summaries.get(key) || key) : t('epic.none'),
-        projects: [],
-        keys: [],
-        counts: { new: 0, indeterminate: 0, done: 0 },
-      });
-    }
-    const group = groups.get(id);
-    group.keys.push(item.key);
-    if (item.project && !group.projects.includes(item.project)) group.projects.push(item.project);
-    if (Object.prototype.hasOwnProperty.call(group.counts, item.category)) group.counts[item.category] += 1;
-  }
-  return [...groups.values()]
-    .map((group) => ({
-      ...group,
-      projects: group.projects.sort(),
-      counts: { ...group.counts, total: group.keys.length },
-    }))
-    .sort((left, right) => {
-      if ((left.id === null) !== (right.id === null)) return left.id === null ? 1 : -1;
-      return left.id === null ? 0 : String(left.id).localeCompare(String(right.id));
-    });
-}
-
 /** 这个优先级在站点顺序里的名次（0 = 最高级）。先按 id 命中（站点改名不影响），再按小写名字命中；都没有就是 null。 */
 function priorityRankOf(priority, ranks) {
   if (!ranks || !priority) return null;
@@ -4145,6 +4231,7 @@ function buildItemJson(issue, jira, ranks) {
   const fields = issue?.fields ?? {};
   const key = issue?.key ?? '';
   const sprint = sprintOf(issue, jira.sprintField);
+  const epic = epicOf(issue, jira.epicField);
   return {
     key,
     project: key.includes('-') ? key.slice(0, key.indexOf('-')) : '',
@@ -4163,8 +4250,8 @@ function buildItemJson(issue, jira, ranks) {
     parent: fields.parent?.key ?? '',
     parentKey: fields.parent?.key ?? '',
     parentSummary: String(fields.parent?.fields?.summary ?? '').trim(),
-    epicKey: epicOf(issue, jira.epicField).key,
-    epicSummary: epicOf(issue, jira.epicField).summary,
+    epicKey: epic.key,
+    epicSummary: epic.summary,
     due: typeof fields.duedate === 'string' ? fields.duedate.slice(0, 10) : '',
     overdue: Boolean(fields.duedate) && isOverdue(fields.duedate),
     updated: typeof fields.updated === 'string' ? fields.updated.slice(0, 10) : '',

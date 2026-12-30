@@ -1,5 +1,5 @@
 import { prepareHostCopy, skipWhenUnavailable } from './lib-host-runtime.mjs';
-// 离线：epic 从属关系的两个纯逻辑件（字段 id 解析 + 分组）。
+// 离线：epic 从属关系的两个纯逻辑件（字段 id 解析 + 字段形状）。
 //
 // 真实站点踩到的坑（2026-11-20）：同一个站点既有 gh-epic-label（10011，恒空）又有
 // gh-epic-link（10014，带键串），字段表里 label 排在前面；`find(schemas.includes(...))`
@@ -35,11 +35,11 @@ function block(startPrefix) {
   throw new Error(`找不到 ${startPrefix} 的结尾`);
 }
 const schemas = block('const EPIC_FIELD_SCHEMAS = [');
+const fieldTable = block('async function fieldTable(');
 const resolveEpicField = block('async function resolveEpicField(');
 const epicOf = block('function epicOf(');
-const groupByEpic = block('function groupByEpic(');
 
-const body = `return (async () => {\n${schemas}\n${resolveEpicField}\n${epicOf}\n${groupByEpic}\nreturn { resolveEpicField, epicOf, groupByEpic };\n})();`;
+const body = `return (async () => {\nconst FIELD_TABLE_TTL_MS = 10 * 60 * 1000;\nconst FIELD_TABLE_RETRY_MS = 60 * 1000;\n${schemas}\n${fieldTable}\n${resolveEpicField}\n${epicOf}\nreturn { resolveEpicField, epicOf };\n})();`;
 const mod = await new Function('t', body)((key) => (key === 'epic.none' ? '无 epic' : key));
 
 let failed = 0;
@@ -82,25 +82,44 @@ check(mod.epicOf({}, 'cf').key === '' && mod.epicOf({ fields: { cf: null } }, 'c
   '缺字段 / null / 没有字段 id 都退化成空（静默降级）', 'ok');
 check(mod.epicOf({ fields: { cf: { key: 'APP-2', name: '按 name 兜底' } } }, 'cf').summary === '按 name 兜底', 'summary 缺失时退回 name', 'ok');
 
-/* ------------------------------------------- C：分组 */
-console.log('\nC groupByEpic');
-const items = [
-  { key: 'APP-1', project: 'APP', epicKey: 'APP-100', epicSummary: '跨项目 epic', category: 'new' },
-  { key: 'OTH-2', project: 'OTH', epicKey: 'APP-100', epicSummary: '跨项目 epic', category: 'indeterminate' },
-  { key: 'APP-3', project: 'APP', epicKey: 'APP-50', epicSummary: '', category: 'done' },
-  { key: 'APP-4', project: 'APP', epicKey: '', epicSummary: '', category: 'new' },
-];
-const groups = mod.groupByEpic(items);
-check(groups.length === 3, '三组：APP-100 / APP-50 / 无 epic', groups.map((g) => g.id).join(','));
-check(groups.at(-1).id === null && groups.at(-1).name === '无 epic', '无 epic 永远垫底', groups.at(-1).name);
-const cross = groups.find((g) => g.id === 'APP-100');
-check(cross.projects.join(',') === 'APP,OTH', '跨项目组的 projects 去重且排序', cross.projects.join(','));
-check(cross.counts.total === 2 && cross.counts.new === 1 && cross.counts.indeterminate === 1 && cross.counts.done === 0,
-  'counts 按类别正确累加', JSON.stringify(cross.counts));
-check(cross.keys.join(',') === 'APP-1,OTH-2', 'keys 保持入参顺序', cross.keys.join(','));
-check(groups.find((g) => g.id === 'APP-50').name === 'APP-50', '没有 epic 摘要时组名退回键（link 字段不带标题）', groups.find((g) => g.id === 'APP-50').name);
-check(mod.groupByEpic([]).length === 0, '空列表 → 空组', 'ok');
-check(mod.groupByEpic([{ key: 'X-1', category: 'done' }]).length === 1, '完全缺 epicKey 字段也不崩', 'ok');
+/* ------------------------------------------- C：字段表共享 + 失败重试 */
+console.log('\nC 共享字段表');
+// sprint 与 epic 两个解析器共用同一个 fieldTable：用它俩 + 表函数拼一个同一作用域的模块。
+const sprintFn = block('async function resolveSprintField(');
+const shared = await new Function('t', `return (async () => {
+const FIELD_TABLE_TTL_MS = 10 * 60 * 1000;
+const FIELD_TABLE_RETRY_MS = 60 * 1000;
+const SPRINT_FIELD_SCHEMA = 'com.pyxis.greenhopper.jira:gh-sprint';
+const SPRINT_FIELD_FALLBACK = 'customfield_10020';
+${schemas}
+${fieldTable}
+${resolveEpicField}
+${sprintFn}
+return { resolveSprintField, resolveEpicField };
+})();`)((key) => key);
+{
+  const sprintField = { id: 'customfield_10020', name: 'Sprint', schema: { custom: 'com.pyxis.greenhopper.jira:gh-sprint' } };
+  // sprint 与 epic 两个解析器共用一次 /field 请求（2026-12-30：原来各自查一次）。
+  const both = { get: async () => { both.calls = (both.calls ?? 0) + 1; return [link, sprintField]; } };
+  const [sprint, epic] = await Promise.all([shared.resolveSprintField(both), shared.resolveEpicField(both)]);
+  check(both.calls === 1, 'sprint 与 epic 共用一次 /field 请求', `${both.calls} 次`);
+  check(sprint === 'customfield_10020' && epic === 'customfield_10014', '两者结果都正确', `${sprint} / ${epic}`);
+  // 失败不写实例缓存：第一次失败 60 秒后重试成功，就应拿到字段 id（而不是被 fallback 永久钉死）。
+  // fieldTable 的失败退避是 60s，用假时钟跨过去，不用真等。
+  const realNow = Date.now;
+  let fakeNow = realNow();
+  Date.now = () => fakeNow;
+  try {
+    const flaky = { fail: true, get: async function get() { if (this.fail) throw new Error('boom'); return [link]; } };
+    const first = await shared.resolveEpicField(flaky);
+    flaky.fail = false;
+    fakeNow += 61 * 1000;
+    const second = await shared.resolveEpicField(flaky);
+    check(first === '' && second === 'customfield_10014', '字段表失败不写实例缓存，退避结束后重试成功', `${first || '空'} → ${second || '空'}`);
+  } finally {
+    Date.now = realNow;
+  }
+}
 
-console.log(`\n=== epic 从属关系（字段解析 / 字段形状 / 分组）：${failed === 0 ? '全部通过' : `${failed} 项失败`} ===`);
+console.log(`\n=== epic 从属关系（字段解析 / 字段形状）：${failed === 0 ? '全部通过' : `${failed} 项失败`} ===`);
 process.exit(failed === 0 ? 0 : 1);

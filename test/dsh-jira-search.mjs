@@ -265,7 +265,10 @@ check('preview 不查活跃迭代', agileCalls === previewAgile, `agile=${agileC
 check('preview 也带项目清单（首屏 tab 不延迟出现）',
   Array.isArray(payload.projectCatalog) && payload.projectCatalog.some((row) => row.key === 'MP'),
   JSON.stringify(payload.projectCatalog));
-check('项目清单请求确实发过', projectCatalogCalls >= 2, `calls=${projectCatalogCalls}`);
+// 项目清单在 jira 实例上缓存 10 分钟：这一串查询下来只该请求一次 /project/search，
+// 后面的 preview 走缓存（2026-12-30：原来每次查询都串行翻 10 页）。
+check('项目清单每次查询都请求', projectCatalogCalls >= 1, `calls=${projectCatalogCalls}`);
+check('项目清单命中缓存（整轮只发一次 /project/search）', projectCatalogCalls === 1, `calls=${projectCatalogCalls}`);
 pagingStub.big = false;
 
 // 6. 空搜索回退到原来的范围（不会发 text ~ ""）；面板发的就是 `all … --search=`。
